@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { GameView } from './ui/GameView';
-import { CollectionScreen, MainMenu, MapsScreen, SettingsScreen } from './ui/Menus';
+import { CollectionScreen, HowToPlayScreen, MainMenu, MapsScreen, SettingsScreen } from './ui/Menus';
 import { AudioEngine } from './game/audio';
 import {
   applyResult,
@@ -13,7 +13,7 @@ import {
 import { MAPS, getMap } from './game/maps';
 import type { MatchResult } from './game/sim';
 
-type Screen = 'menu' | 'maps' | 'collection' | 'settings' | 'game';
+type Screen = 'menu' | 'maps' | 'collection' | 'howto' | 'settings' | 'game';
 
 export default function App() {
   const [save, setSave] = useState<SaveData>(() => loadSave());
@@ -75,8 +75,14 @@ export default function App() {
     setSave((prev) => ({ ...prev, settings }));
   };
 
+  const backToMenu = () => {
+    audio.play('click');
+    setScreen('menu');
+  };
+
+  let content: ReactNode;
   if (screen === 'game') {
-    return (
+    content = (
       <GameView
         key={`${mapId}-${runId}`}
         map={getMap(mapId)}
@@ -93,10 +99,8 @@ export default function App() {
         onSettingsChange={updateSettings}
       />
     );
-  }
-
-  if (screen === 'maps') {
-    return (
+  } else if (screen === 'maps') {
+    content = (
       <MapsScreen
         save={save}
         selectedId={mapId}
@@ -105,22 +109,14 @@ export default function App() {
           setMapId(id);
         }}
         onDeploy={startGame}
-        onBack={() => {
-          audio.play('click');
-          setScreen('menu');
-        }}
+        onBack={backToMenu}
       />
     );
-  }
-
-  if (screen === 'collection') {
-    return (
+  } else if (screen === 'collection') {
+    content = (
       <CollectionScreen
         save={save}
-        onBack={() => {
-          audio.play('click');
-          setScreen('menu');
-        }}
+        onBack={backToMenu}
         onBuy={(id) => {
           const next = buyAttunement(save, id);
           if (next) {
@@ -132,10 +128,10 @@ export default function App() {
         }}
       />
     );
-  }
-
-  if (screen === 'settings') {
-    return (
+  } else if (screen === 'howto') {
+    content = <HowToPlayScreen save={save} onBack={backToMenu} />;
+  } else if (screen === 'settings') {
+    content = (
       <SettingsScreen
         save={save}
         audio={audio}
@@ -145,23 +141,40 @@ export default function App() {
             setSave(defaultSave());
           }
         }}
-        onBack={() => {
-          audio.play('click');
-          setScreen('menu');
-        }}
+        onBack={backToMenu}
+      />
+    );
+  } else {
+    content = (
+      <MainMenu
+        save={save}
+        map={getMap(mapId)}
+        audio={audio}
+        onPlay={() => startGame(mapId)}
+        onMaps={() => setScreen('maps')}
+        onCollection={() => setScreen('collection')}
+        onHowTo={() => setScreen('howto')}
+        onSettings={() => setScreen('settings')}
       />
     );
   }
 
   return (
-    <MainMenu
-      save={save}
-      map={getMap(mapId)}
-      audio={audio}
-      onPlay={() => startGame(mapId)}
-      onMaps={() => setScreen('maps')}
-      onCollection={() => setScreen('collection')}
-      onSettings={() => setScreen('settings')}
-    />
+    <div className={`app-shell${screen === 'game' ? ' in-game' : ''}`}>
+      <div className="stage-halo" aria-hidden="true" />
+      <div className="stage-rail stage-rail-left" aria-hidden="true">
+        <span className="rail-word">RIFTLINE</span>
+        <span className="rail-line" />
+        <span className="rail-note">Hold the line</span>
+      </div>
+      <div className="app-stage" data-screen={screen}>
+        {content}
+      </div>
+      <div className="stage-rail stage-rail-right" aria-hidden="true">
+        <span className="rail-note">9:16 battlefield</span>
+        <span className="rail-line" />
+        <span className="rail-note">Drag · zoom · full screen</span>
+      </div>
+    </div>
   );
 }

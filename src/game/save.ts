@@ -19,22 +19,32 @@ export interface SaveData {
   totals: { kills: number; runs: number; victories: number; credits: number };
 }
 
+export type AttunementIcon = 'coin' | 'pulse' | 'heart' | 'sell' | 'play' | 'wave' | 'sound';
+
 export interface Attunement {
   id: string;
   name: string;
   description: string;
   cost: number;
+  icon: AttunementIcon;
   bonusCredits?: number;
   bonusCore?: number;
   pulseRate?: number;
+  sellRate?: number;
+  maxSpeed?: number;
+  earlyBonusMult?: number;
+  waveBonus?: number;
+  waveIntel?: boolean;
 }
 
+/** Permanent upgrades bought with Rift Shards. None of them add raw damage. */
 export const ATTUNEMENTS: Attunement[] = [
   {
     id: 'reservoir',
     name: 'Rift Reservoir',
     description: 'Begin every battle with +150 credits.',
     cost: 30,
+    icon: 'coin',
     bonusCredits: 150,
   },
   {
@@ -42,6 +52,7 @@ export const ATTUNEMENTS: Attunement[] = [
     name: 'Pulse Conduit',
     description: 'Core Pulse charges 25% faster from kills.',
     cost: 40,
+    icon: 'pulse',
     pulseRate: 1.25,
   },
   {
@@ -49,7 +60,48 @@ export const ATTUNEMENTS: Attunement[] = [
     name: 'Core Plating',
     description: '+3 maximum core integrity.',
     cost: 55,
+    icon: 'heart',
     bonusCore: 3,
+  },
+  {
+    id: 'salvage',
+    name: 'Salvage Rites',
+    description: 'Sell a tower back for 85% of its cost instead of 70%.',
+    cost: 40,
+    icon: 'sell',
+    sellRate: 0.85,
+  },
+  {
+    id: 'tempo',
+    name: 'Overclocked Rift',
+    description: 'Unlocks the 3× battle speed setting.',
+    cost: 35,
+    icon: 'play',
+    maxSpeed: 3,
+  },
+  {
+    id: 'ledger',
+    name: "Warden's Ledger",
+    description: '+20% credits from every wave you clear.',
+    cost: 50,
+    icon: 'coin',
+    waveBonus: 1.2,
+  },
+  {
+    id: 'scout',
+    name: "Scout's Glass",
+    description: 'The wave preview shows two waves ahead, not one.',
+    cost: 25,
+    icon: 'wave',
+    waveIntel: true,
+  },
+  {
+    id: 'horn',
+    name: 'Rally Horn',
+    description: 'Early-start bonuses are 50% larger.',
+    cost: 35,
+    icon: 'sound',
+    earlyBonusMult: 1.5,
   },
 ];
 
@@ -110,6 +162,11 @@ export function matchOptions(save: SaveData): MatchOptions {
     bonusCredits: active.reduce((s, a) => s + (a.bonusCredits ?? 0), 0),
     bonusCore: active.reduce((s, a) => s + (a.bonusCore ?? 0), 0),
     pulseRate: active.reduce((s, a) => s * (a.pulseRate ?? 1), 1),
+    sellRate: active.reduce((s, a) => Math.max(s, a.sellRate ?? 0), 0) || undefined,
+    maxSpeed: active.reduce((s, a) => Math.max(s, a.maxSpeed ?? 0), 2),
+    earlyBonusMult: active.reduce((s, a) => s * (a.earlyBonusMult ?? 1), 1),
+    waveBonus: active.reduce((s, a) => s * (a.waveBonus ?? 1), 1),
+    waveIntel: active.some((a) => a.waveIntel),
   };
 }
 

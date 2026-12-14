@@ -6,7 +6,7 @@ export interface Vec {
 }
 
 export const TILE_W = 64;
-export const TILE_H = 32;
+export const TILE_H = 38;
 
 export const add = (a: Vec, b: Vec): Vec => ({ x: a.x + b.x, y: a.y + b.y });
 export const sub = (a: Vec, b: Vec): Vec => ({ x: a.x - b.x, y: a.y - b.y });

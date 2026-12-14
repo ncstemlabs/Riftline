@@ -1,7 +1,7 @@
 // Canvas compositor for the battlefield: terrain cache, depth-sorted actors, effects.
 
 import { TOWERS, type TowerId } from '../config';
-import { project, sampleTrack, unproject, fitCamera, rng, type Camera, type Vec } from '../geom';
+import { TILE_H, TILE_W, clamp, project, sampleTrack, unproject, fitCamera, rng, type Camera, type Vec } from '../geom';
 import type { Game } from '../sim';
 import { drawDecor } from './decor';
 import { paintBackground, paintIsland, streamTracks } from './terrain';
@@ -61,6 +61,18 @@ export class Renderer {
   dpr = 1;
   width = 800;
   height = 600;
+  /** Scale that fits the whole island in the battlefield area. */
+  fitScale = 0.4;
+  /** Scale used when the player has not zoomed. */
+  homeScale = 0.7;
+  maxScale = 1.5;
+  private homeCx = 0;
+  private homeCy = 0;
+  private viewScale = 0.7;
+  private panX = 0;
+  private panY = 0;
+  private viewInit = false;
+  private staticDirty = false;
   private staticLayer: HTMLCanvasElement | null = null;
   private particles: Particle[] = [];
   private ambient: AmbientParticle[] = [];
@@ -85,23 +97,137 @@ export class Renderer {
     this.canvas.style.width = `${width}px`;
     this.canvas.style.height = `${height}px`;
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    const top = height < 640 ? 92 : 126;
-    const bottom = height < 640 ? 128 : 108;
-    const side = width < 720 ? 10 : 22;
-    this.cam = fitCamera(this.game.map.bounds, width, height, top, side, bottom);
+    this.computeRanges();
+    if (!this.viewInit) {
+      this.viewScale = this.homeScale;
+      this.viewInit = true;
+    }
+    this.applyView();
     this.rebuildStatic();
     this.resetAmbient();
   }
 
+  /** Island footprint on screen at scale 1. */
+  private mapScreenSize(): { w: number; h: number } {
+    const b = this.game.map.bounds;
+    const w = (b.x1 - b.x0 + (b.y1 - b.y0)) * TILE_W * 0.5;
+    return { w, h: w * (TILE_H / TILE_W) };
+  }
+
+  /** Inner rectangle that holds the road, pads and core. */
+  private focusArea(): { x0: number; y0: number; x1: number; y1: number } {
+    const map = this.game.map;
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    const take = (p: Vec) => {
+      x0 = Math.min(x0, p.x);
+      y0 = Math.min(y0, p.y);
+      x1 = Math.max(x1, p.x);
+      y1 = Math.max(y1, p.y);
+    };
+    map.path.forEach(take);
+    map.pads.forEach(take);
+    take(map.core);
+    const b = map.bounds;
+    return {
+      x0: Math.max(b.x0, x0 - 1.1),
+      y0: Math.max(b.y0, y0 - 1.1),
+      x1: Math.min(b.x1, x1 + 1.1),
+      y1: Math.min(b.y1, y1 + 1.1),
+    };
+  }
+
+  /** Work out the fit and home scales for the current canvas size. */
+  private computeRanges(): void {
+    const { w, h } = this.mapScreenSize();
+    const focus = this.focusArea();
+    const fw = (focus.x1 - focus.x0 + (focus.y1 - focus.y0)) * TILE_W * 0.5;
+    const fh = fw * (TILE_H / TILE_W);
+    const availW = Math.max(200, this.width - 18);
+    const topHud = this.height < 620 ? 70 : 84;
+    const bottomHud = this.height < 620 ? 124 : 152;
+    const availH = Math.max(180, this.height - topHud - bottomHud);
+    this.fitScale = Math.min(availW / (w + 40), availH / (h + 80));
+    // Frame the play area, not the decorative shoreline. A portrait screen is
+    // twice as tall as it is wide, so this trades a slice of width for a
+    // battlefield you can actually read.
+    const byHeight = availH / (fh + 46);
+    const byWidth = availW / (fw * 0.72);
+    this.homeScale = Math.max(this.fitScale, Math.min(byHeight, byWidth));
+    this.maxScale = this.homeScale * 2.2;
+    this.homeCx = (focus.x0 + focus.x1) / 2;
+    this.homeCy = (focus.y0 + focus.y1) / 2;
+  }
+
+  private applyView(): void {
+    const cx = this.homeCx;
+    const cy = this.homeCy;
+    this.viewScale = clamp(this.viewScale, this.fitScale * 0.96, this.maxScale);
+    const scale = this.viewScale;
+    const { w, h } = this.mapScreenSize();
+    const maxPanX = Math.max(0, (w * scale) / 2 + 26 - this.width / 2);
+    const maxPanY = Math.max(0, (h * scale) / 2 + 54 - this.height / 2);
+    this.panX = clamp(this.panX, -maxPanX, maxPanX);
+    this.panY = clamp(this.panY, -maxPanY, maxPanY);
+    this.cam.scale = scale;
+    this.cam.width = this.width;
+    this.cam.height = this.height;
+    this.cam.ox = this.width / 2 - (cx - cy) * (TILE_W / 2) * scale + this.panX;
+    this.cam.oy = this.height / 2 - (cx + cy) * (TILE_H / 2) * scale + this.panY - this.height * 0.015;
+    this.staticDirty = true;
+  }
+
+  /** Zoom around a screen point. */
+  zoomBy(factor: number, sx = this.width / 2, sy = this.height / 2): void {
+    const anchor = unproject(this.cam, sx, sy);
+    this.viewScale = clamp(this.viewScale * factor, this.fitScale * 0.96, this.maxScale);
+    this.applyView();
+    const after = project(this.cam, anchor.x, anchor.y);
+    this.panX += sx - after.x;
+    this.panY += sy - after.y;
+    this.applyView();
+  }
+
+  panBy(dx: number, dy: number): void {
+    this.panX += dx;
+    this.panY += dy;
+    this.applyView();
+  }
+
+  resetView(): void {
+    this.viewScale = this.homeScale;
+    this.panX = 0;
+    this.panY = 0;
+    this.applyView();
+  }
+
+  surveyView(): void {
+    this.viewScale = this.fitScale;
+    this.panX = 0;
+    this.panY = 0;
+    this.applyView();
+  }
+
   private rebuildStatic(): void {
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(this.width * this.dpr);
-    canvas.height = Math.round(this.height * this.dpr);
+    let canvas = this.staticLayer;
+    if (!canvas) {
+      canvas = document.createElement('canvas');
+      this.staticLayer = canvas;
+    }
+    const w = Math.round(this.width * this.dpr);
+    const h = Math.round(this.height * this.dpr);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
     const ctx = canvas.getContext('2d')!;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.clearRect(0, 0, this.width, this.height);
     paintBackground(ctx, this.game.map, this.width, this.height);
     paintIsland(ctx, this.game.map, this.cam, 0);
-    this.staticLayer = canvas;
+    this.staticDirty = false;
   }
 
   private resetAmbient(): void {
@@ -167,7 +293,7 @@ export class Renderer {
     this.cam.shakeX = shake > 0.01 ? (Math.random() - 0.5) * 16 * shake : 0;
     this.cam.shakeY = shake > 0.01 ? (Math.random() - 0.5) * 10 * shake : 0;
 
-    if (!this.staticLayer) this.rebuildStatic();
+    if (!this.staticLayer || this.staticDirty) this.rebuildStatic();
     ctx.fillStyle = game.map.palette.skyTop;
     ctx.fillRect(0, 0, this.width, this.height);
     if (this.staticLayer) {
@@ -226,6 +352,61 @@ export class Renderer {
     this.drawParticles();
     this.drawAmbient(dt);
     this.drawVignette();
+    this.drawEdgeMarkers();
+  }
+
+  /** Arrow badges that point at the core and rift when they sit off screen. */
+  private drawEdgeMarkers(): void {
+    const ctx = this.ctx;
+    const targets = [
+      { at: this.game.map.core, label: 'Core', color: '#ffd166' },
+      { at: this.game.map.path[0], label: 'Rift', color: '#c9a6ff' },
+    ];
+    const pad = 30;
+    const cx = this.width / 2;
+    const cy = this.height / 2;
+    ctx.save();
+    ctx.font = "600 8px 'Rubik', system-ui, sans-serif";
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const t of targets) {
+      const p = project(this.cam, t.at.x, t.at.y, 0.4);
+      if (p.x > pad && p.x < this.width - pad && p.y > pad && p.y < this.height - pad) continue;
+      let dx = p.x - cx;
+      let dy = p.y - cy;
+      const kx = (this.width / 2 - pad) / Math.max(1, Math.abs(dx));
+      const ky = (this.height / 2 - pad) / Math.max(1, Math.abs(dy));
+      const k = Math.min(kx, ky);
+      dx *= k;
+      dy *= k;
+      const x = clamp(cx + dx, pad, this.width - pad);
+      const y = clamp(cy + dy, pad, this.height - pad);
+      const angle = Math.atan2(dy, dx);
+      const w = 52;
+      const h = 17;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = 'rgba(5, 15, 16, 0.86)';
+      ctx.strokeStyle = withAlpha(t.color, 0.5);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(-w / 2, -h / 2, w, h, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = t.color;
+      ctx.fillText(t.label.toUpperCase(), 0, 0.5);
+      // chevron just outside the pill, pointing off screen
+      ctx.rotate(angle);
+      ctx.beginPath();
+      ctx.moveTo(w / 2 + 8, 0);
+      ctx.lineTo(w / 2 + 2, -4.5);
+      ctx.lineTo(w / 2 + 2, 4.5);
+      ctx.closePath();
+      ctx.fillStyle = t.color;
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
   }
 
   private drawBuildOverlays(): void {

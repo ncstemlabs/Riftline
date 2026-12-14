@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ATTUNEMENTS, type SaveData } from '../game/save';
 import type { MatchResult } from '../game/sim';
 import { MAPS, getMap } from '../game/maps';
@@ -6,8 +6,37 @@ import type { AudioEngine } from '../game/audio';
 import { MapPreview, TowerIcon } from './CanvasArt';
 import { Icon } from './icons';
 import { TOWERS, TOWER_ORDER } from '../game/config';
+import { HowToPlayContent } from './HowToPlay';
 
 const DIFFICULTY_LABEL = ['', 'Gentle', 'Brisk', 'Harsh', 'Brutal'];
+
+function useFullscreen() {
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    const update = () => setFull(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', update);
+    return () => document.removeEventListener('fullscreenchange', update);
+  }, []);
+  const toggle = () => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    else void document.documentElement.requestFullscreen?.().catch(() => undefined);
+  };
+  return { full, toggle };
+}
+
+function FullscreenButton({ compact = false }: { compact?: boolean }) {
+  const { full, toggle } = useFullscreen();
+  return (
+    <button
+      className={`icon-btn${compact ? ' small' : ''}`}
+      onClick={toggle}
+      aria-label={full ? 'Leave full screen' : 'Enter full screen'}
+      title={full ? 'Leave full screen (F)' : 'Full screen (F)'}
+    >
+      <Icon name="fullscreen" size={compact ? 15 : 17} />
+    </button>
+  );
+}
 
 function DifficultyPips({ value }: { value: number }) {
   return (
@@ -87,6 +116,7 @@ export function MainMenu({
   onPlay,
   onMaps,
   onCollection,
+  onHowTo,
   onSettings,
 }: {
   save: SaveData;
@@ -95,6 +125,7 @@ export function MainMenu({
   onPlay: () => void;
   onMaps: () => void;
   onCollection: () => void;
+  onHowTo: () => void;
   onSettings: () => void;
 }) {
   const best = save.best[map.id];
@@ -111,10 +142,13 @@ export function MainMenu({
           <Icon name="shard" size={14} />
           <span>RIFTLINE</span>
         </div>
-        <div className="shard-balance" title="Rift Shards">
-          <Icon name="shard" size={16} />
-          <strong>{save.shards}</strong>
-          <span>Rift Shards</span>
+        <div className="topbar-actions">
+          <FullscreenButton compact />
+          <div className="shard-balance" title="Rift Shards">
+            <Icon name="shard" size={16} />
+            <strong>{save.shards}</strong>
+            <span>Rift Shards</span>
+          </div>
         </div>
       </header>
 
@@ -157,6 +191,16 @@ export function MainMenu({
           >
             <Icon name="sword" size={17} />
             Tower collection
+          </button>
+          <button
+            className="btn btn-menu"
+            onClick={() => {
+              audio.play('click');
+              onHowTo();
+            }}
+          >
+            <Icon name="book" size={17} />
+            How to play
           </button>
           <button
             className="btn btn-menu"
@@ -353,7 +397,7 @@ export function CollectionScreen({
               <article className={`attunement-card panel${owned ? ' owned' : ''}`} key={a.id}>
                 <div className="attunement-head">
                   <span className="attunement-icon">
-                    <Icon name={a.id === 'reservoir' ? 'coin' : a.id === 'conduit' ? 'pulse' : 'heart'} size={20} />
+                    <Icon name={a.icon} size={20} />
                   </span>
                   {owned ? (
                     <span className="owned-tag">
@@ -374,6 +418,21 @@ export function CollectionScreen({
           })}
         </div>
       </section>
+    </SubScreen>
+  );
+}
+
+export function HowToPlayScreen({ save, onBack }: { save: SaveData; onBack: () => void }) {
+  return (
+    <SubScreen
+      map={getMap('enchanted-forest')}
+      eyebrow="Field manual"
+      title="How to play"
+      save={save}
+      onBack={onBack}
+      wide
+    >
+      <HowToPlayContent />
     </SubScreen>
   );
 }
@@ -434,6 +493,23 @@ export function SettingsScreen({
 
         <section className="settings-card panel ornate">
           <h2 className="settings-title">
+            <Icon name="fullscreen" size={18} /> Display
+          </h2>
+          <p className="settings-note">
+            RIFTLINE keeps a 9:16 portrait frame on every screen, so a phone and a desktop show the same battlefield.
+          </p>
+          <div className="settings-row">
+            <span>Full screen</span>
+            <FullscreenButton />
+          </div>
+          <p className="settings-note">
+            In battle you can drag to pan the map, use the mouse wheel or a pinch to zoom, and press F for full
+            screen.
+          </p>
+        </section>
+
+        <section className="settings-card panel ornate">
+          <h2 className="settings-title">
             <Icon name="info" size={18} /> How to hold the line
           </h2>
           <ul className="help-list">
@@ -452,8 +528,11 @@ export function SettingsScreen({
             <li>
               <strong>Early start</strong> — beginning a wave before its rally window closes pays a credit bonus.
             </li>
+            <li>
+              <strong>Camera</strong> — drag the battlefield to pan, scroll or pinch to zoom, and use the map button to fit it all.
+            </li>
           </ul>
-          <p className="help-keys">1–4 build · Q pulse · Space pause · F fullscreen · Esc cancel</p>
+          <p className="help-keys">1–4 build · Q pulse · U upgrade · S sell · H help · Space pause · F full screen · Esc cancel</p>
         </section>
 
         <section className="settings-card panel ornate">

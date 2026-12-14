@@ -202,6 +202,16 @@ export interface MatchOptions {
   bonusCredits?: number;
   bonusCore?: number;
   pulseRate?: number;
+  /** Share of a tower's cost returned on sale. */
+  sellRate?: number;
+  /** Highest speed setting this run allows (2 by default, 3 when attuned). */
+  maxSpeed?: number;
+  /** Multiplier on the early-start credit bonus. */
+  earlyBonusMult?: number;
+  /** Multiplier on wave-clear credits. */
+  waveBonus?: number;
+  /** Show the wave after next in the preview. */
+  waveIntel?: boolean;
 }
 
 export interface SelectedTowerView {
@@ -260,6 +270,8 @@ export interface GameSnapshot {
   duration: number;
   aliveEnemies: number;
   queuedEnemies: number;
+  maxSpeed: number;
+  nextWave2: { index: number; name: string; boss: boolean; groups: WavePreviewGroup[] } | null;
 }
 
 interface SpawnItem {
@@ -352,7 +364,13 @@ export class Game {
 
   get earlyBonus(): number {
     if (this.phase !== 'prep' || this.prepRemaining <= 0) return 0;
-    return Math.min(GAME.earlyBonusCap, Math.ceil(this.prepRemaining * GAME.earlyBonusPerSecond));
+    const mult = this.options.earlyBonusMult ?? 1;
+    const cap = Math.round(GAME.earlyBonusCap * mult);
+    return Math.min(cap, Math.ceil(this.prepRemaining * GAME.earlyBonusPerSecond * mult));
+  }
+
+  get sellRate(): number {
+    return this.options.sellRate ?? GAME.sellRate;
   }
 
   get nextWaveDef(): WaveDef | null {
@@ -363,7 +381,8 @@ export class Game {
   // ---------------------------------------------------------------- commands
 
   setSpeed(speed: number): void {
-    this.speed = speed === 2 ? 2 : 1;
+    const max = this.options.maxSpeed ?? 2;
+    this.speed = speed >= 3 && max >= 3 ? 3 : speed === 2 ? 2 : 1;
   }
 
   togglePause(): void {
@@ -603,7 +622,7 @@ export class Game {
     if (idx < 0) return false;
     const tower = this.towers[idx];
     const pad = this.pads[tower.pad];
-    const refund = Math.floor(tower.invested * GAME.sellRate);
+    const refund = Math.floor(tower.invested * this.sellRate);
     this.addCredits(refund);
     pad.tower = null;
     this.towers.splice(idx, 1);
@@ -1464,7 +1483,7 @@ export class Game {
     const cleared = this.wave;
     this.wavesCleared = cleared;
     const boss = this.map.waves[cleared - 1]?.boss;
-    const bonus = GAME.waveClearBonusBase + cleared * GAME.waveClearBonusPerWave;
+    const bonus = Math.round((GAME.waveClearBonusBase + cleared * GAME.waveClearBonusPerWave) * (this.options.waveBonus ?? 1));
     this.addCredits(bonus);
     if (cleared >= GAME.maxWaves) {
       this.win();
@@ -1560,13 +1579,14 @@ export class Game {
         tier: selectedTower.tier,
         targetMode: selectedTower.targetMode,
         invested: selectedTower.invested,
-        sellValue: Math.floor(selectedTower.invested * GAME.sellRate),
+        sellValue: Math.floor(selectedTower.invested * this.sellRate),
         stats: selectedTower.stats,
         maxed: selectedTower.tier >= MAX_TIER,
         upgrades,
       };
     }
     const waveDef = this.nextWaveDef;
+    const wave2Def = this.options.waveIntel ? this.map.waves[this.wave + 1] ?? null : null;
     const bossEnemy = this.enemies.find((e) => e.type === 'boss' && !e.dead) ?? null;
     return {
       phase: this.phase,
@@ -1626,6 +1646,15 @@ export class Game {
       duration: this.time,
       aliveEnemies: this.enemies.filter((e) => !e.dead).length,
       queuedEnemies: Math.max(0, this.spawnQueue.length - this.spawnIndex) + this.enemies.filter((e) => !e.dead).length,
+      maxSpeed: this.options.maxSpeed ?? 2,
+      nextWave2: wave2Def
+        ? {
+            index: wave2Def.index,
+            name: wave2Def.name,
+            boss: wave2Def.boss,
+            groups: this.previewGroups(wave2Def),
+          }
+        : null,
     };
   }
 

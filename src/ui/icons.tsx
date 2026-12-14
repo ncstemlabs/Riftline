@@ -26,7 +26,11 @@ export type IconName =
   | 'info'
   | 'back'
   | 'sword'
-  | 'map';
+  | 'map'
+  | 'help'
+  | 'plus'
+  | 'minus'
+  | 'book';
 
 const PATHS: Record<IconName, ReactNode> = {
   heart: <path d="M12 20s-7.5-4.6-7.5-10A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 7.5 3c0 5.4-7.5 10-7.5 10z" />,
@@ -136,6 +140,21 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <path d="M4 5.5l5-2 6 2 5-2v15l-5 2-6-2-5 2z" />
       <path d="M9 3.5v15M15 5.5v15" />
+    </>
+  ),
+  help: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M9.4 9.3a2.7 2.7 0 0 1 5.2.9c0 1.8-2.6 2.1-2.6 3.9" />
+      <circle cx="12" cy="17" r="0.9" fill="currentColor" stroke="none" />
+    </>
+  ),
+  plus: <path d="M12 5v14M5 12h14" />,
+  minus: <path d="M5 12h14" />,
+  book: (
+    <>
+      <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z" />
+      <path d="M4 5.5v16M8 8h8M8 12h6" />
     </>
   ),
 };

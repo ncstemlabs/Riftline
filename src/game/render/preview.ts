@@ -1,7 +1,26 @@
 // Static map paintings used by menus, the map select screen and the backdrop.
 
 import type { MapDef } from '../config';
-import { fitCamera } from '../geom';
+import { TILE_H, TILE_W, fitCamera, type Camera } from '../geom';
+
+/** Camera that covers a tall frame, so menu backdrops never show empty sky. */
+function coverCamera(map: MapDef, width: number, height: number): Camera {
+  const b = map.bounds;
+  const bw = (b.x1 - b.x0 + (b.y1 - b.y0)) * TILE_W * 0.5;
+  const bh = bw * (TILE_H / TILE_W);
+  const scale = Math.max(width / bw, height / bh) * 0.9;
+  const cx = (b.x0 + b.x1) / 2;
+  const cy = (b.y0 + b.y1) / 2;
+  return {
+    scale,
+    ox: width / 2 - (cx - cy) * (TILE_W / 2) * scale,
+    oy: height / 2 - (cx + cy) * (TILE_H / 2) * scale,
+    width,
+    height,
+    shakeX: 0,
+    shakeY: 0,
+  };
+}
 import { drawDecor } from './decor';
 import { drawCore, drawPortal } from './structures';
 import { paintBackground, paintIsland } from './terrain';
@@ -13,7 +32,8 @@ export function paintMapPreview(
   height: number,
   options: { pads?: boolean; vignette?: boolean; entities?: boolean } = {},
 ): void {
-  const cam = fitCamera(map.bounds, width, height, 6, 8, 6);
+  const cam =
+    height > width * 1.15 ? coverCamera(map, width, height) : fitCamera(map.bounds, width, height, 6, 8, 6);
   paintBackground(ctx, map, width, height);
   paintIsland(ctx, map, cam, 0, options.pads ?? false);
 

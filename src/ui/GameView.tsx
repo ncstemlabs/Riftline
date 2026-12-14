@@ -7,6 +7,7 @@ import { AudioEngine } from '../game/audio';
 import { EnemyIcon, TowerIcon } from './CanvasArt';
 import { Icon } from './icons';
 import { ResultsOverlay } from './Menus';
+import { HowToPlayContent } from './HowToPlay';
 
 interface GameViewProps {
   map: MapDef;
@@ -32,6 +33,11 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
   onResultRef.current = onResult;
   const [snap, setSnap] = useState<GameSnapshot>(() => game.snapshot());
   const [fullscreen, setFullscreen] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
+  const [fsNote, setFsNote] = useState<string | null>(null);
+  const helpWasPaused = useRef(false);
+  const pointersRef = useRef(new Map<number, { x: number; y: number }>());
+  const dragRef = useRef({ moved: 0, lastX: 0, lastY: 0, pinch: 0, active: false });
 
   const refresh = useCallback(() => setSnap(game.snapshot()), [game]);
 
@@ -109,6 +115,16 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
     audio.setIntensity(snap.boss ? 1 : 0);
   }, [audio, snap.boss]);
 
+  const firstHelpRun = useRef(true);
+  useEffect(() => {
+    if (firstHelpRun.current) {
+      firstHelpRun.current = false;
+      return;
+    }
+    const selector = showHelp ? '.hud-sheet .icon-btn' : 'button[aria-label="How to play"]';
+    document.querySelector<HTMLButtonElement>(selector)?.focus();
+  }, [showHelp]);
+
   const selectBuild = useCallback(
     (type: TowerId) => {
       if (game.buildType === type) game.setBuildType(null);
@@ -134,10 +150,41 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
   }, [game, audio, refresh]);
 
   const toggleFullscreen = useCallback(() => {
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
-    else void document.documentElement.requestFullscreen?.().catch(() => undefined);
-    audio.play('click');
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => undefined);
+      audio.play('click');
+      return;
+    }
+    if (!document.fullscreenEnabled) {
+      setFsNote('Full screen is blocked inside this frame. Open the game in its own tab, then press F.');
+      window.setTimeout(() => setFsNote(null), 5600);
+      audio.play('error');
+      return;
+    }
+    void document.documentElement
+      .requestFullscreen?.()
+      .then(() => audio.play('click'))
+      .catch(() => {
+        setFsNote('The browser refused full screen. Try the same button in a new tab.');
+        window.setTimeout(() => setFsNote(null), 5600);
+        audio.play('error');
+      });
   }, [audio]);
+
+  const openHelp = useCallback(() => {
+    helpWasPaused.current = game.paused;
+    if (game.phase !== 'won' && game.phase !== 'lost') game.paused = true;
+    setShowHelp(true);
+    audio.play('click');
+    refresh();
+  }, [game, audio, refresh]);
+
+  const closeHelp = useCallback(() => {
+    setShowHelp(false);
+    if (!helpWasPaused.current && game.phase !== 'won' && game.phase !== 'lost') game.paused = false;
+    audio.play('click');
+    refresh();
+  }, [game, audio, refresh]);
 
   const startWave = useCallback(() => {
     game.startWave(true);
@@ -156,15 +203,38 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) return;
       const key = event.key.toLowerCase();
+      const ended = game.phase === 'won' || game.phase === 'lost';
+      // A full-screen sheet or result owns the keyboard. Never drive the
+      // hidden battlefield from behind an opaque overlay.
+      if (showHelp) {
+        if (key === 'escape') {
+          event.preventDefault();
+          closeHelp();
+        }
+        return;
+      }
+      if (ended) return;
+      if (game.paused) {
+        if (key === ' ' || key === 'p' || key === 'escape') {
+          event.preventDefault();
+          togglePause();
+        }
+        return;
+      }
       if (key === ' ' || key === 'p') {
         event.preventDefault();
         togglePause();
       } else if (key === 'escape') {
-        if (game.paused) {
-          game.togglePause();
+        cancelModes();
+      } else if (key === 'h' || key === '?') {
+        event.preventDefault();
+        openHelp();
+      } else if (key === 'u' || key === 's') {
+        const uid = game.selectedUid;
+        if (uid !== null) {
+          if (key === 'u') game.upgradeTower(uid, 'A');
+          else game.sellTower(uid);
           refresh();
-        } else {
-          cancelModes();
         }
       } else if (key === 'q') {
         if (game.pulse.armed) game.cancelPulse();
@@ -179,22 +249,95 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [cancelModes, game, refresh, selectBuild, toggleFullscreen, togglePause]);
+  }, [cancelModes, closeHelp, game, openHelp, refresh, selectBuild, showHelp, toggleFullscreen, togglePause]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      rendererRef.current?.zoomBy(event.deltaY > 0 ? 0.9 : 1.1, event.clientX - rect.left, event.clientY - rect.top);
+    };
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    return () => canvas.removeEventListener('wheel', onWheel);
+  }, []);
 
   const onPointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
     if (event.button !== 0 && event.pointerType === 'mouse') return;
     audio.unlock();
-    const renderer = rendererRef.current;
-    if (!renderer) return;
-    const tile = renderer.toTile(event.clientX, event.clientY);
-    renderer.setPointer(event.clientX, event.clientY, true);
-    game.tapAt(tile.x, tile.y);
-    refresh();
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch {
+      // Some browsers refuse capture on synthetic pointers.
+    }
+    const points = pointersRef.current;
+    points.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (points.size === 1) {
+      dragRef.current = { moved: 0, lastX: event.clientX, lastY: event.clientY, pinch: 0, active: true };
+      rendererRef.current?.setPointer(event.clientX, event.clientY, true);
+    } else if (points.size === 2) {
+      const [a, b] = [...points.values()];
+      dragRef.current.pinch = Math.hypot(a.x - b.x, a.y - b.y);
+      dragRef.current.moved = 99;
+      rendererRef.current?.setPointer(0, 0, false);
+    }
   };
 
   const onPointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const renderer = rendererRef.current;
-    if (renderer) renderer.setPointer(event.clientX, event.clientY, true);
+    if (!renderer) return;
+    const points = pointersRef.current;
+    if (!points.has(event.pointerId)) {
+      renderer.setPointer(event.clientX, event.clientY, true);
+      return;
+    }
+    points.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const drag = dragRef.current;
+    if (points.size >= 2) {
+      const [a, b] = [...points.values()];
+      const spread = Math.hypot(a.x - b.x, a.y - b.y);
+      if (drag.pinch > 0 && spread > 0) {
+        renderer.zoomBy(spread / drag.pinch, (a.x + b.x) / 2, (a.y + b.y) / 2);
+      }
+      drag.pinch = spread;
+      return;
+    }
+    if (!drag.active) return;
+    const dx = event.clientX - drag.lastX;
+    const dy = event.clientY - drag.lastY;
+    drag.lastX = event.clientX;
+    drag.lastY = event.clientY;
+    drag.moved += Math.abs(dx) + Math.abs(dy);
+    if (drag.moved > 9) {
+      renderer.panBy(dx, dy);
+      renderer.setPointer(0, 0, false);
+    }
+  };
+
+  const finishPointer = (event: React.PointerEvent<HTMLCanvasElement>, cancelled: boolean) => {
+    const points = pointersRef.current;
+    const had = points.delete(event.pointerId);
+    if (!had) return;
+    const drag = dragRef.current;
+    if (points.size === 0) {
+      drag.active = false;
+      drag.pinch = 0;
+      if (!cancelled && drag.moved <= 9) {
+        const renderer = rendererRef.current;
+        if (renderer) {
+          const tile = renderer.toTile(event.clientX, event.clientY);
+          renderer.setPointer(event.clientX, event.clientY, true);
+          game.tapAt(tile.x, tile.y);
+          refresh();
+        }
+      }
+    } else if (points.size === 1) {
+      const [only] = [...points.values()];
+      dragRef.current = { moved: 99, lastX: only.x, lastY: only.y, pinch: 0, active: true };
+    }
   };
 
   const onPointerLeave = () => {
@@ -218,6 +361,8 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
         aria-label={`${map.name} battlefield. Select towers from the toolbar and place them on stone pads.`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
+        onPointerUp={(event) => finishPointer(event, false)}
+        onPointerCancel={(event) => finishPointer(event, true)}
         onPointerLeave={onPointerLeave}
         onContextMenu={onContextMenu}
       />
@@ -227,6 +372,7 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
         fullscreen={fullscreen}
         onPause={togglePause}
         onOpenMenu={openPause}
+        onHelp={openHelp}
         onSpeed={(speed) => {
           game.setSpeed(speed);
           audio.play('click');
@@ -234,6 +380,33 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
         }}
         onFullscreen={toggleFullscreen}
       />
+
+      <div className="camera-rail" role="group" aria-label="Battlefield camera">
+        <button className="icon-btn small" onClick={() => rendererRef.current?.zoomBy(1.2)} aria-label="Zoom in" title="Zoom in">
+          <Icon name="plus" size={15} />
+        </button>
+        <button className="icon-btn small" onClick={() => rendererRef.current?.zoomBy(0.84)} aria-label="Zoom out" title="Zoom out">
+          <Icon name="minus" size={15} />
+        </button>
+        <button
+          className="icon-btn small"
+          onClick={() => rendererRef.current?.surveyView()}
+          aria-label="Fit the whole battlefield"
+          title="Fit the whole battlefield"
+        >
+          <Icon name="map" size={15} />
+        </button>
+        <button
+          className="icon-btn small"
+          onClick={() => rendererRef.current?.resetView()}
+          aria-label="Center the battlefield"
+          title="Center and resume the default view"
+        >
+          <Icon name="target" size={15} />
+        </button>
+      </div>
+
+      {fsNote && <div className="game-toast">{fsNote}</div>}
 
       {snap.boss && <BossBar boss={snap.boss} />}
 
@@ -264,6 +437,19 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
           </div>
         ) : (
           <p className="wave-preview-empty">The rift is silent.</p>
+        )}
+        {snap.nextWave2 && (
+          <div className="wave-preview-next">
+            <span className="eyebrow">Then · {snap.nextWave2.name}</span>
+            <div className="enemy-chips small">
+              {snap.nextWave2.groups.map((g) => (
+                <span className={`enemy-chip${g.type === 'boss' ? ' boss' : ''}`} key={g.type} title={ENEMIES[g.type].name}>
+                  <EnemyIcon type={g.type} className="enemy-chip-icon" />
+                  <span className="enemy-chip-count">{g.count}</span>
+                </span>
+              ))}
+            </div>
+          </div>
         )}
       </div>
 
@@ -367,7 +553,26 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
         />
       </div>
 
-      {snap.paused && !endPhase && (
+      {showHelp && (
+        <div className="overlay help-overlay">
+          <div className="hud-sheet panel ornate" role="dialog" aria-modal="true" aria-label="How to play">
+            <header className="hud-sheet-head">
+              <div>
+                <span className="eyebrow">Field manual</span>
+                <h2>How to play</h2>
+              </div>
+              <button className="icon-btn small" onClick={closeHelp} aria-label="Close help">
+                <Icon name="close" size={16} />
+              </button>
+            </header>
+            <div className="hud-sheet-scroll">
+              <HowToPlayContent compact />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {snap.paused && !endPhase && !showHelp && (
         <PauseOverlay
           settings={save.settings}
           onSettingsChange={onSettingsChange}
@@ -396,6 +601,7 @@ function TopHud({
   onOpenMenu,
   onSpeed,
   onFullscreen,
+  onHelp,
 }: {
   snap: GameSnapshot;
   fullscreen: boolean;
@@ -403,40 +609,43 @@ function TopHud({
   onOpenMenu: () => void;
   onSpeed: (speed: number) => void;
   onFullscreen: () => void;
+  onHelp: () => void;
 }) {
   const displayWave = Math.min(snap.maxWaves, snap.waveActive ? snap.wave : snap.wave + 1);
   const corePct = Math.max(0, (snap.coreHp / snap.coreMax) * 100);
   return (
     <div className="hud-top">
-      <div className="hud-chip core-chip" title="Core integrity">
-        <Icon name="heart" size={20} />
-        <div className="hud-chip-text">
-          <span className={`hud-value${snap.coreHp <= 5 ? ' danger' : ''}`}>
-            {snap.coreHp}
-            <em>/{snap.coreMax}</em>
-          </span>
-          <span className="hud-label">Core</span>
+      <div className="hud-chips">
+        <div className="hud-chip core-chip" title="Core integrity">
+          <Icon name="heart" size={17} />
+          <div className="hud-chip-text">
+            <span className={`hud-value${snap.coreHp <= 5 ? ' danger' : ''}`}>
+              {snap.coreHp}
+              <em>/{snap.coreMax}</em>
+            </span>
+            <span className="hud-label">Core</span>
+          </div>
+          <div className="core-track" aria-hidden="true">
+            <span style={{ width: `${corePct}%` }} />
+          </div>
         </div>
-        <div className="core-track" aria-hidden="true">
-          <span style={{ width: `${corePct}%` }} />
+
+        <div className="hud-chip credit-chip" title="Credits">
+          <Icon name="coin" size={17} />
+          <div className="hud-chip-text">
+            <span className="hud-value">{snap.credits}</span>
+            <span className="hud-label">Credits</span>
+          </div>
+        </div>
+
+        <div className="wave-chip" title="Wave">
+          <span className="wave-chip-label">{snap.waveActive ? 'Wave' : 'Next'}</span>
+          <strong>{displayWave}</strong>
+          <em>/{snap.maxWaves}</em>
         </div>
       </div>
 
-      <div className="hud-chip credit-chip" title="Credits">
-        <Icon name="coin" size={20} />
-        <div className="hud-chip-text">
-          <span className="hud-value">{snap.credits}</span>
-          <span className="hud-label">Credits</span>
-        </div>
-      </div>
-
-      <div className="wave-chip" title="Wave">
-        <span className="wave-chip-label">{snap.waveActive ? 'Wave' : 'Next'}</span>
-        <strong>{displayWave}</strong>
-        <em>/{snap.maxWaves}</em>
-      </div>
-
-      <div className="hud-actions">
+      <div className="hud-tools">
         <div className="speed-group" role="group" aria-label="Game speed">
           <button className={snap.speed === 1 ? 'active' : ''} onClick={() => onSpeed(1)} aria-pressed={snap.speed === 1}>
             1×
@@ -444,11 +653,19 @@ function TopHud({
           <button className={snap.speed === 2 ? 'active' : ''} onClick={() => onSpeed(2)} aria-pressed={snap.speed === 2}>
             2×
           </button>
+          {snap.maxSpeed >= 3 && (
+            <button className={snap.speed === 3 ? 'active' : ''} onClick={() => onSpeed(3)} aria-pressed={snap.speed === 3}>
+              3×
+            </button>
+          )}
         </div>
         <button className="icon-btn" onClick={onPause} aria-label={snap.paused ? 'Resume game' : 'Pause game'}>
           <Icon name={snap.paused ? 'play' : 'pause'} />
         </button>
-        <button className="icon-btn" onClick={onFullscreen} aria-label="Toggle fullscreen">
+        <button className="icon-btn" onClick={onHelp} aria-label="How to play" title="How to play (H)">
+          <Icon name="help" />
+        </button>
+        <button className="icon-btn" onClick={onFullscreen} aria-label="Toggle fullscreen" title="Full screen (F)">
           <Icon name="fullscreen" />
         </button>
         <button className="icon-btn" onClick={onOpenMenu} aria-label="Open menu">
@@ -749,7 +966,9 @@ function PauseOverlay({
             <em>{Math.round(settings.sfx * 100)}%</em>
           </label>
         </div>
-        <p className="controls-hint">1–4 build · Q Core Pulse · Space pause · F fullscreen · Esc cancel</p>
+        <p className="controls-hint">
+          1–4 build · Q pulse · U upgrade · S sell · H help · Space pause · F full screen · Drag to pan
+        </p>
       </div>
     </div>
   );
