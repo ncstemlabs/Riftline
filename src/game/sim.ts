@@ -1,0 +1,1656 @@
+// RIFTLINE simulation. No DOM access: this engine runs headless for tests.
+
+import {
+  ENEMIES,
+  GAME,
+  RESONANCE,
+  TOWERS,
+  TARGET_MODES,
+  towerStats,
+  waveHpScale,
+  waveRewardScale,
+  MAX_TIER,
+  type AttackKind,
+  type BranchId,
+  type EnemyDef,
+  type EnemyId,
+  type MapDef,
+  type TargetMode,
+  type TowerDef,
+  type TowerId,
+  type TowerStats,
+  type WaveDef,
+} from './config';
+import { dist, rng, sampleTrack, type Vec } from './geom';
+
+export interface Pad {
+  index: number;
+  pos: Vec;
+  tower: Tower | null;
+  seed: number;
+}
+
+export interface Tower {
+  uid: number;
+  type: TowerId;
+  pad: number;
+  branch: BranchId | null;
+  tier: number;
+  stats: TowerStats;
+  invested: number;
+  cooldown: number;
+  shardCooldown: number;
+  targetMode: TargetMode;
+  targetId: number | null;
+  aimAngle: number;
+  recoil: number;
+  flash: number;
+  idle: number;
+  resonanceLock: number;
+}
+
+export interface Enemy {
+  id: number;
+  type: EnemyId;
+  hp: number;
+  maxHp: number;
+  armor: number;
+  speed: number;
+  reward: number;
+  coreDamage: number;
+  pulse: number;
+  dist: number;
+  lane: number;
+  pos: Vec;
+  radius: number;
+  dead: boolean;
+  slowFactor: number;
+  slowUntil: number;
+  markBonus: number;
+  markUntil: number;
+  shield: number;
+  shieldMax: number;
+  shieldDelay: number;
+  shieldRegen: number;
+  shieldFlash: number;
+  hpShowUntil: number;
+  hitFlash: number;
+  auraFlash: number;
+  resonanceFlash: number;
+  phase: number;
+  summonTimer: number;
+  anim: number;
+}
+
+export type ProjectileKind = 'arrow' | 'shell' | 'ice' | 'shard';
+
+export interface Projectile {
+  id: number;
+  kind: ProjectileKind;
+  sx: number;
+  sy: number;
+  x: number;
+  y: number;
+  z: number;
+  tx: number;
+  ty: number;
+  targetId: number | null;
+  t: number;
+  duration: number;
+  arc: number;
+  angle: number;
+  spin: number;
+  damage: number;
+  aoe: number;
+  armorPierce: number;
+  slowFactor: number;
+  slowDuration: number;
+  splashSlow: number;
+  cluster: number;
+  clusterDamage: number;
+  mark: number;
+  markDuration: number;
+  towerUid: number;
+  dead: boolean;
+}
+
+export interface Blast {
+  x: number;
+  y: number;
+  radius: number;
+  ttl: number;
+  maxTtl: number;
+  kind: 'cannon' | 'cluster' | 'ice' | 'pulse' | 'summon' | 'shield';
+  seed: number;
+}
+
+export interface Beam {
+  pts: { x: number; y: number; z: number }[];
+  ttl: number;
+  maxTtl: number;
+  kind: 'lightning' | 'ice' | 'mark';
+  seed: number;
+}
+
+export interface Floater {
+  x: number;
+  y: number;
+  z: number;
+  text: string;
+  color: string;
+  ttl: number;
+  maxTtl: number;
+  size: number;
+}
+
+export interface PulseField {
+  x: number;
+  y: number;
+  radius: number;
+  ttl: number;
+  maxTtl: number;
+  seed: number;
+}
+
+export type FxEvent =
+  | { kind: 'impact'; x: number; y: number; z: number; attack: AttackKind; radius: number }
+  | { kind: 'death'; x: number; y: number; enemy: EnemyId }
+  | { kind: 'mark'; x: number; y: number }
+  | { kind: 'resonance'; x: number; y: number }
+  | { kind: 'summon'; x: number; y: number }
+  | { kind: 'shieldBreak'; x: number; y: number }
+  | { kind: 'shieldRestore'; x: number; y: number }
+  | { kind: 'upgrade'; x: number; y: number; tower: TowerId }
+  | { kind: 'bossPhase'; x: number; y: number; phase: number }
+  | { kind: 'coreHit'; x: number; y: number }
+  | { kind: 'pulse'; x: number; y: number; radius: number };
+
+export interface Notice {
+  id: number;
+  text: string;
+  kind: 'info' | 'good' | 'bad' | 'gold';
+  ttl: number;
+  maxTtl: number;
+}
+
+export interface Announcement {
+  title: string;
+  subtitle: string;
+  boss: boolean;
+  ttl: number;
+  maxTtl: number;
+}
+
+export interface MatchResult {
+  mapId: string;
+  mapName: string;
+  victory: boolean;
+  waves: number;
+  kills: number;
+  creditsEarned: number;
+  shards: number;
+  stars: number;
+  coreHp: number;
+  coreMax: number;
+  duration: number;
+  towers: number;
+  resonance: number;
+  difficulty: number;
+}
+
+export interface MatchOptions {
+  bonusCredits?: number;
+  bonusCore?: number;
+  pulseRate?: number;
+}
+
+export interface SelectedTowerView {
+  uid: number;
+  type: TowerId;
+  name: string;
+  level: number;
+  branch: BranchId | null;
+  branchName: string | null;
+  tier: number;
+  targetMode: TargetMode;
+  invested: number;
+  sellValue: number;
+  stats: TowerStats;
+  maxed: boolean;
+  upgrades: {
+    branch: BranchId;
+    branchName: string;
+    title: string;
+    cost: number;
+    description: string;
+    canAfford: boolean;
+  }[];
+}
+
+export interface WavePreviewGroup {
+  type: EnemyId;
+  name: string;
+  count: number;
+}
+
+export interface GameSnapshot {
+  phase: Game['phase'];
+  paused: boolean;
+  speed: number;
+  autoStart: boolean;
+  wave: number;
+  maxWaves: number;
+  wavesCleared: number;
+  credits: number;
+  coreHp: number;
+  coreMax: number;
+  waveActive: boolean;
+  prepRemaining: number;
+  earlyBonus: number;
+  nextWave: { index: number; name: string; boss: boolean; groups: WavePreviewGroup[] } | null;
+  buildType: TowerId | null;
+  selected: SelectedTowerView | null;
+  pulse: { charge: number; max: number; ready: boolean; armed: boolean };
+  boss: { hp: number; max: number; shield: number; maxShield: number; phase: number } | null;
+  notices: Notice[];
+  announcement: Announcement | null;
+  canAfford: Record<TowerId, boolean>;
+  stats: { kills: number; leaks: number; resonance: number; creditsEarned: number; towers: number };
+  result: MatchResult | null;
+  duration: number;
+  aliveEnemies: number;
+  queuedEnemies: number;
+}
+
+interface SpawnItem {
+  t: number;
+  type: EnemyId;
+}
+
+function angleLerp(a: number, b: number, t: number): number {
+  let d = (b - a) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return a + d * t;
+}
+
+export class Game {
+  readonly map: MapDef;
+  readonly options: MatchOptions;
+
+  phase: 'prep' | 'wave' | 'won' | 'lost' = 'prep';
+  paused = false;
+  speed = 1;
+  autoStart = false;
+  time = 0;
+  wave = 0;
+  wavesCleared = 0;
+  credits: number = GAME.startingCredits;
+  coreHp: number = GAME.coreHealth;
+  coreMax: number = GAME.coreHealth;
+
+  enemies: Enemy[] = [];
+  towers: Tower[] = [];
+  pads: Pad[] = [];
+  projectiles: Projectile[] = [];
+  blasts: Blast[] = [];
+  beams: Beam[] = [];
+  floaters: Floater[] = [];
+  fields: PulseField[] = [];
+  fx: FxEvent[] = [];
+
+  pulse = { charge: 0, max: GAME.pulseMax, armed: false };
+  prepRemaining: number = GAME.preWaveTime;
+  buildType: TowerId | null = null;
+  selectedUid: number | null = null;
+  hoverPad = -1;
+  invalidFlash: { x: number; y: number; ttl: number } | null = null;
+  shake = 0;
+  coreFlash = 0;
+  notices: Notice[] = [];
+  announcement: Announcement | null = null;
+
+  stats = { kills: 0, leaks: 0, resonance: 0, creditsEarned: 0, towers: 0, damage: 0, pulseUses: 0 };
+  result: MatchResult | null = null;
+
+  private audioQueue: string[] = [];
+  private spawnQueue: SpawnItem[] = [];
+  private spawnIndex = 0;
+  private waveElapsed = 0;
+  private nextEnemyId = 1;
+  private nextTowerId = 1;
+  private nextProjectileId = 1;
+  private noticeId = 0;
+  private rand: () => number;
+  private lastResonanceFx = -10;
+  private pulseAnnounced = false;
+
+  constructor(map: MapDef, options: MatchOptions = {}) {
+    this.map = map;
+    this.options = options;
+    this.rand = rng(map.seed ^ 0x9e3779b9);
+    this.pads = map.pads.map((pos, index) => ({
+      index,
+      pos,
+      tower: null,
+      seed: Math.floor(this.rand() * 100000),
+    }));
+    this.coreMax = GAME.coreHealth + (options.bonusCore ?? 0);
+    this.coreHp = this.coreMax;
+    this.credits = GAME.startingCredits + (options.bonusCredits ?? 0);
+    this.stats.creditsEarned = 0;
+    this.notify(`Defend the core through ${GAME.maxWaves} waves.`, 'info');
+  }
+
+  // ---------------------------------------------------------------- economy
+
+  private addCredits(amount: number): void {
+    if (amount <= 0) return;
+    this.credits += amount;
+    this.stats.creditsEarned += amount;
+  }
+
+  get earlyBonus(): number {
+    if (this.phase !== 'prep' || this.prepRemaining <= 0) return 0;
+    return Math.min(GAME.earlyBonusCap, Math.ceil(this.prepRemaining * GAME.earlyBonusPerSecond));
+  }
+
+  get nextWaveDef(): WaveDef | null {
+    if (this.phase === 'won' || this.phase === 'lost') return null;
+    return this.map.waves[this.wave] ?? null;
+  }
+
+  // ---------------------------------------------------------------- commands
+
+  setSpeed(speed: number): void {
+    this.speed = speed === 2 ? 2 : 1;
+  }
+
+  togglePause(): void {
+    if (this.phase === 'won' || this.phase === 'lost') return;
+    this.paused = !this.paused;
+  }
+
+  setAutoStart(value: boolean): void {
+    this.autoStart = value;
+  }
+
+  setBuildType(type: TowerId | null): void {
+    if (this.phase === 'won' || this.phase === 'lost') return;
+    this.buildType = type;
+    this.pulse.armed = false;
+    if (type) this.selectedUid = null;
+    this.hoverPad = -1;
+  }
+
+  selectTower(uid: number | null): void {
+    this.selectedUid = uid;
+    if (uid !== null && !this.towers.some((t) => t.uid === uid)) this.selectedUid = null;
+    if (uid !== null) this.buildType = null;
+  }
+
+  selectPadByUid(pad: number): void {
+    const p = this.pads[pad];
+    if (!p) return;
+    if (p.tower) this.selectTower(p.tower.uid);
+    else this.selectTower(null);
+  }
+
+  setTargeting(uid: number, mode: TargetMode): void {
+    const t = this.towers.find((x) => x.uid === uid);
+    if (!t) return;
+    if (!TARGET_MODES.some((m) => m.id === mode)) return;
+    t.targetMode = mode;
+  }
+
+  armPulse(): void {
+    if (this.paused) return;
+    if (this.phase !== 'wave') {
+      this.notify('Core Pulse can only be used during a wave.', 'bad');
+      this.audioQueue.push('error');
+      return;
+    }
+    if (this.pulse.charge < this.pulse.max) return;
+    this.pulse.armed = true;
+    this.buildType = null;
+    this.audioQueue.push('pulseArm');
+  }
+
+  cancelPulse(): void {
+    this.pulse.armed = false;
+  }
+
+  startWave(manual = true): void {
+    if (this.phase !== 'prep') return;
+    if (this.wave >= GAME.maxWaves) return;
+    if (manual) {
+      const bonus = this.earlyBonus;
+      if (bonus > 0) {
+        this.addCredits(bonus);
+        this.notify(`Early start bonus +${bonus} credits`, 'gold');
+      }
+    }
+    this.prepRemaining = 0;
+    this.wave += 1;
+    this.phase = 'wave';
+    this.waveElapsed = 0;
+    const def = this.map.waves[this.wave - 1];
+    const queue: SpawnItem[] = [];
+    if (def.boss) queue.push({ t: 0, type: 'boss' });
+    for (const group of def.groups) {
+      for (let i = 0; i < group.count; i++) {
+        queue.push({ t: group.delay + i * group.gap, type: group.type });
+      }
+    }
+    queue.sort((a, b) => a.t - b.t);
+    this.spawnQueue = queue;
+    this.spawnIndex = 0;
+    this.announce(`Wave ${this.wave}`, def.name, def.boss);
+    this.audioQueue.push(def.boss ? 'bossWave' : 'wave');
+    this.shake = Math.max(this.shake, def.boss ? 0.55 : 0.12);
+  }
+
+  // ---------------------------------------------------------------- input
+
+  hoverAt(x: number, y: number): void {
+    let best = -1;
+    let bestDist = 1.05;
+    for (const pad of this.pads) {
+      const d = dist(pad.pos, { x, y });
+      if (d < bestDist) {
+        bestDist = d;
+        best = pad.index;
+      }
+    }
+    this.hoverPad = best;
+  }
+
+  tapAt(x: number, y: number): void {
+    if (this.phase === 'won' || this.phase === 'lost' || this.paused) return;
+    if (this.pulse.armed) {
+      this.firePulseAt(x, y);
+      return;
+    }
+    let pad: Pad | undefined = this.pads[this.hoverPad];
+    if (!pad || dist(pad.pos, { x, y }) > 1.05) {
+      let bestDist = 1.05;
+      pad = this.pads.find((p) => {
+        const d = dist(p.pos, { x, y });
+        if (d < bestDist) {
+          bestDist = d;
+          return true;
+        }
+        return false;
+      });
+    }
+    if (this.buildType) {
+      if (pad) {
+        this.placeTower(pad.index, this.buildType);
+      } else {
+        this.invalidFeedback(x, y, 'Towers need a stone pad.');
+      }
+      return;
+    }
+    if (pad) {
+      if (pad.tower) this.selectTower(pad.tower.uid);
+      else this.selectTower(null);
+    } else {
+      this.selectTower(null);
+    }
+  }
+
+  private invalidFeedback(x: number, y: number, message: string): void {
+    this.invalidFlash = { x, y, ttl: 0.9 };
+    this.notify(message, 'bad');
+    this.audioQueue.push('error');
+  }
+
+  // ---------------------------------------------------------------- towers
+
+  towerPosition(tower: Tower): Vec {
+    return this.pads[tower.pad].pos;
+  }
+
+  placeTower(padIndex: number, type: TowerId): boolean {
+    if (this.phase === 'won' || this.phase === 'lost') return false;
+    const pad = this.pads[padIndex];
+    if (!pad || pad.tower) {
+      const at = pad ? pad.pos : { x: 0, y: 0 };
+      this.invalidFeedback(at.x, at.y, pad?.tower ? 'That pad is occupied.' : 'Invalid build location.');
+      return false;
+    }
+    const def = TOWERS[type];
+    if (this.credits < def.cost) {
+      this.notify(`Need ${def.cost - this.credits} more credits for ${def.name}.`, 'bad');
+      this.audioQueue.push('error');
+      return false;
+    }
+    this.credits -= def.cost;
+    const tower: Tower = {
+      uid: this.nextTowerId++,
+      type,
+      pad: padIndex,
+      branch: null,
+      tier: 0,
+      stats: towerStats(def, null, 0),
+      invested: def.cost,
+      cooldown: 0.2,
+      shardCooldown: 0,
+      targetMode: 'first',
+      targetId: null,
+      aimAngle: 0,
+      recoil: 0,
+      flash: 0,
+      idle: this.rand() * Math.PI * 2,
+      resonanceLock: 0,
+    };
+    tower.shardCooldown = tower.stats.shardInterval > 0 ? tower.stats.shardInterval * 0.5 : 0;
+    pad.tower = tower;
+    this.towers.push(tower);
+    this.stats.towers += 1;
+    this.buildType = null;
+    this.selectTower(tower.uid);
+    this.fx.push({ kind: 'upgrade', x: pad.pos.x, y: pad.pos.y, tower: type });
+    this.audioQueue.push('place');
+    return true;
+  }
+
+  upgradeTower(uid: number, branch: BranchId): boolean {
+    if (this.phase === 'won' || this.phase === 'lost') return false;
+    const tower = this.towers.find((t) => t.uid === uid);
+    if (!tower) return false;
+    const def = TOWERS[tower.type];
+    if (tower.tier >= MAX_TIER) return false;
+    if (tower.branch && tower.branch !== branch) {
+      this.notify(`${def.name} is already committed to ${tower.branch === 'A' ? def.branches[0].name : def.branches[1].name}.`, 'bad');
+      this.audioQueue.push('error');
+      return false;
+    }
+    const b = def.branches.find((x) => x.id === branch);
+    if (!b) return false;
+    const tierDef = b.tiers[tower.tier];
+    if (!tierDef) return false;
+    if (this.credits < tierDef.cost) {
+      this.notify(`Need ${tierDef.cost - this.credits} more credits.`, 'bad');
+      this.audioQueue.push('error');
+      return false;
+    }
+    this.credits -= tierDef.cost;
+    tower.invested += tierDef.cost;
+    tower.branch = branch;
+    tower.tier += 1;
+    tower.stats = towerStats(def, tower.branch, tower.tier);
+    const pos = this.towerPosition(tower);
+    this.fx.push({ kind: 'upgrade', x: pos.x, y: pos.y, tower: tower.type });
+    this.floaters.push({
+      x: pos.x,
+      y: pos.y,
+      z: 2.4,
+      text: tierDef.name,
+      color: '#ffe3a3',
+      ttl: 1.6,
+      maxTtl: 1.6,
+      size: 13,
+    });
+    this.audioQueue.push('upgrade');
+    this.notify(`${b.name} → ${tierDef.name}`, 'good');
+    return true;
+  }
+
+  sellTower(uid: number): boolean {
+    if (this.phase === 'won' || this.phase === 'lost') return false;
+    const idx = this.towers.findIndex((t) => t.uid === uid);
+    if (idx < 0) return false;
+    const tower = this.towers[idx];
+    const pad = this.pads[tower.pad];
+    const refund = Math.floor(tower.invested * GAME.sellRate);
+    this.addCredits(refund);
+    pad.tower = null;
+    this.towers.splice(idx, 1);
+    if (this.selectedUid === uid) this.selectedUid = null;
+    this.floaters.push({
+      x: pad.pos.x,
+      y: pad.pos.y,
+      z: 1.6,
+      text: `+${refund}`,
+      color: '#ffd166',
+      ttl: 1.2,
+      maxTtl: 1.2,
+      size: 15,
+    });
+    this.audioQueue.push('sell');
+    this.notify(`Sold ${TOWERS[tower.type].name} for ${refund} credits`, 'gold');
+    return true;
+  }
+
+  // ---------------------------------------------------------------- pulse
+
+  firePulseAt(x: number, y: number): void {
+    if (this.pulse.charge < this.pulse.max || this.phase !== 'wave' || this.paused) return;
+    const b = this.map.bounds;
+    if (x < b.x0 || x > b.x1 || y < b.y0 || y > b.y1) {
+      this.notify('Aim inside the battlefield.', 'bad');
+      this.audioQueue.push('error');
+      return;
+    }
+    this.pulse.charge = 0;
+    this.pulse.armed = false;
+    this.pulseAnnounced = false;
+    this.fields.push({
+      x,
+      y,
+      radius: GAME.pulseRadius,
+      ttl: GAME.pulseDuration,
+      maxTtl: GAME.pulseDuration,
+      seed: Math.floor(this.rand() * 100000),
+    });
+    this.blasts.push({ x, y, radius: GAME.pulseRadius, ttl: 0.9, maxTtl: 0.9, kind: 'pulse', seed: 1 });
+    this.fx.push({ kind: 'pulse', x, y, radius: GAME.pulseRadius });
+    this.stats.pulseUses += 1;
+    this.shake = Math.max(this.shake, 0.25);
+    this.audioQueue.push('pulse');
+    this.notify('Core Pulse unleashed', 'good');
+  }
+
+  private addPulseCharge(amount: number): void {
+    if (this.pulse.charge >= this.pulse.max) return;
+    this.pulse.charge = Math.min(this.pulse.max, this.pulse.charge + amount);
+    if (this.pulse.charge >= this.pulse.max && !this.pulseAnnounced) {
+      this.pulseAnnounced = true;
+      this.notify('Core Pulse ready — press Q, then aim.', 'gold');
+      this.audioQueue.push('pulseReady');
+    }
+  }
+
+  // ---------------------------------------------------------------- notices
+
+  notify(text: string, kind: Notice['kind'] = 'info'): void {
+    this.notices.push({ id: ++this.noticeId, text, kind, ttl: 4, maxTtl: 4 });
+    if (this.notices.length > 5) this.notices.shift();
+  }
+
+  private announce(title: string, subtitle: string, boss: boolean): void {
+    this.announcement = {
+      title,
+      subtitle,
+      boss,
+      ttl: boss ? 4.6 : 3,
+      maxTtl: boss ? 4.6 : 3,
+    };
+  }
+
+  // ---------------------------------------------------------------- update
+
+  update(rawDt: number): void {
+    if (this.paused || this.phase === 'won' || this.phase === 'lost') return;
+    const dt = Math.min(Math.max(rawDt, 0), 0.05) * this.speed;
+    if (dt <= 0) return;
+    this.time += dt;
+    this.tickEffects(dt);
+
+    if (this.phase === 'prep') {
+      if (this.prepRemaining > 0) {
+        this.prepRemaining = Math.max(0, this.prepRemaining - dt);
+      }
+      if (this.autoStart && this.prepRemaining <= 0) {
+        this.startWave(false);
+      }
+    }
+
+    if (this.phase === 'wave') {
+      this.waveElapsed += dt;
+      while (this.spawnIndex < this.spawnQueue.length && this.spawnQueue[this.spawnIndex].t <= this.waveElapsed) {
+        this.spawnEnemy(this.spawnQueue[this.spawnIndex].type, this.wave);
+        this.spawnIndex++;
+      }
+      this.updateEnemies(dt);
+      if (this.phase !== 'wave') return;
+      this.updateTowers(dt);
+      this.updateProjectiles(dt);
+      this.updateFields(dt);
+      this.enemies = this.enemies.filter((e) => !e.dead);
+      this.checkWaveComplete();
+    }
+  }
+
+  private tickEffects(dt: number): void {
+    for (const n of this.notices) n.ttl -= dt;
+    this.notices = this.notices.filter((n) => n.ttl > 0);
+    if (this.announcement) {
+      this.announcement.ttl -= dt;
+      if (this.announcement.ttl <= 0) this.announcement = null;
+    }
+    for (const f of this.floaters) {
+      f.ttl -= dt;
+      f.z += dt * 0.75;
+    }
+    this.floaters = this.floaters.filter((f) => f.ttl > 0);
+    for (const b of this.blasts) b.ttl -= dt;
+    this.blasts = this.blasts.filter((b) => b.ttl > 0);
+    for (const b of this.beams) b.ttl -= dt;
+    this.beams = this.beams.filter((b) => b.ttl > 0);
+    if (this.invalidFlash) {
+      this.invalidFlash.ttl -= dt;
+      if (this.invalidFlash.ttl <= 0) this.invalidFlash = null;
+    }
+    this.shake = Math.max(0, this.shake - dt * 1.8);
+    this.coreFlash = Math.max(0, this.coreFlash - dt * 1.1);
+    if (this.fx.length > 260) this.fx.splice(0, this.fx.length - 260);
+  }
+
+  private spawnEnemy(type: EnemyId, wave: number, atDist?: number): Enemy {
+    const def = ENEMIES[type];
+    const isBoss = type === 'boss';
+    const hpScale = isBoss ? this.map.hpMod : waveHpScale(wave) * this.map.hpMod;
+    const maxHp = Math.round(def.hp * hpScale);
+    const start = atDist ?? (type === 'sprinter' ? -this.rand() * 0.4 : -this.rand() * 0.2);
+    const lane = isBoss ? 0 : (this.rand() - 0.5) * 0.46;
+    const e: Enemy = {
+      id: this.nextEnemyId++,
+      type,
+      hp: maxHp,
+      maxHp,
+      armor: Math.round(def.armor * (1 + 0.035 * (wave - 1))),
+      speed: def.speed,
+      reward: Math.round(def.reward * this.map.rewardMod * waveRewardScale(wave)),
+      coreDamage: def.coreDamage,
+      pulse: def.pulse,
+      dist: start,
+      lane,
+      pos: { x: 0, y: 0 },
+      radius: def.radius,
+      dead: false,
+      slowFactor: 0,
+      slowUntil: 0,
+      markBonus: 0,
+      markUntil: 0,
+      shield: def.shield ?? 0,
+      shieldMax: def.shield ?? 0,
+      shieldDelay: 0,
+      shieldRegen: def.shieldRegen ?? 0,
+      shieldFlash: 0,
+      hpShowUntil: 0,
+      hitFlash: 0,
+      auraFlash: 0,
+      resonanceFlash: 0,
+      phase: 1,
+      summonTimer: isBoss ? 11 : 0,
+      anim: this.rand() * Math.PI * 2,
+    };
+    const s = sampleTrack(this.map.track, Math.max(0, e.dist));
+    e.pos = { x: s.x + s.nx * e.lane, y: s.y + s.ny * e.lane };
+    this.enemies.push(e);
+    if (isBoss) {
+      this.announce('The Rift Guardian', 'Shielded. Summoning. Awakened.', true);
+      this.notify('The Guardian raises its ward — break the shield.', 'bad');
+      this.blasts.push({ x: e.pos.x, y: e.pos.y, radius: 2.2, ttl: 1.1, maxTtl: 1.1, kind: 'summon', seed: 7 });
+      this.audioQueue.push('bossRoar');
+      this.shake = Math.max(this.shake, 0.6);
+    }
+    return e;
+  }
+
+  private updateEnemies(dt: number): void {
+    const track = this.map.track;
+    for (const e of [...this.enemies]) {
+      if (e.dead) continue;
+      e.hitFlash = Math.max(0, e.hitFlash - dt * 5);
+      e.auraFlash = Math.max(0, e.auraFlash - dt * 3);
+      e.resonanceFlash = Math.max(0, e.resonanceFlash - dt * 2.5);
+      e.shieldFlash = Math.max(0, e.shieldFlash - dt * 3);
+      e.anim += dt * (e.type === 'sprinter' ? 11 : e.type === 'boss' ? 2.2 : 6);
+      if (e.type === 'boss') this.updateBoss(e, dt);
+
+      const chill = this.time < e.slowUntil ? e.slowFactor * (e.type === 'boss' ? 0.5 : 1) : 0;
+      let pulse = 0;
+      for (const f of this.fields) {
+        if (Math.hypot(e.pos.x - f.x, e.pos.y - f.y) <= f.radius) {
+          pulse = GAME.pulseSlow * (e.type === 'boss' ? 0.5 : 1);
+        }
+      }
+      const slow = 1 - Math.max(chill, pulse);
+      let speed = e.speed;
+      if (e.type === 'boss') {
+        speed *= e.phase === 1 ? 1 : e.phase === 2 ? 1.15 : 1.32;
+      }
+      e.dist += speed * slow * dt;
+      const s = sampleTrack(track, Math.max(0, e.dist));
+      e.pos = { x: s.x + s.nx * e.lane, y: s.y + s.ny * e.lane };
+
+      if (e.dist >= track.total - 0.45) {
+        this.reachCore(e);
+      }
+    }
+    this.enemies = this.enemies.filter((e) => !e.dead);
+  }
+
+  private updateBoss(e: Enemy, dt: number): void {
+    const def = ENEMIES.boss;
+    if (e.shield <= 0) {
+      e.shieldDelay -= dt;
+      if (e.shieldDelay <= 0 && e.shieldMax > 0) {
+        e.shield = Math.round(e.shieldMax * (e.phase === 3 ? 0.45 : 0.55));
+        e.shieldFlash = 0.5;
+        this.fx.push({ kind: 'shieldRestore', x: e.pos.x, y: e.pos.y });
+        this.audioQueue.push('shieldRestore');
+      }
+    } else if (e.shield < e.shieldMax) {
+      e.shield = Math.min(e.shieldMax, e.shield + (def.shieldRegen ?? 0) * dt * 0.35);
+    }
+
+    const ratio = e.hp / e.maxHp;
+    const nextPhase = ratio > 0.66 ? 1 : ratio > 0.33 ? 2 : 3;
+    if (nextPhase > e.phase) {
+      e.phase = nextPhase;
+      e.shield = Math.round(e.shieldMax * (nextPhase === 2 ? 0.5 : 0.35));
+      e.shieldDelay = 0;
+      e.shieldFlash = 0.6;
+      this.summonBossAdds(e, nextPhase);
+      this.fx.push({ kind: 'bossPhase', x: e.pos.x, y: e.pos.y, phase: nextPhase });
+      this.floaters.push({
+        x: e.pos.x,
+        y: e.pos.y,
+        z: 2.8,
+        text: nextPhase === 2 ? 'WARD SURGE' : 'ENRAGED',
+        color: nextPhase === 2 ? '#9fdcff' : '#ff9a6a',
+        ttl: 2,
+        maxTtl: 2,
+        size: 18,
+      });
+      this.notify(nextPhase === 2 ? 'The Guardian hardens its ward!' : 'The Guardian is enraged!', 'bad');
+      this.audioQueue.push('bossPhase');
+      this.shake = Math.max(this.shake, 0.4);
+    }
+
+    e.summonTimer -= dt;
+    if (e.summonTimer <= 0) {
+      e.summonTimer = e.phase === 1 ? 12 : e.phase === 2 ? 9.5 : 7.5;
+      this.summonBossAdds(e, e.phase);
+    }
+  }
+
+  private summonBossAdds(e: Enemy, phase: number): void {
+    const types: EnemyId[] =
+      phase === 1 ? ['grunt', 'grunt', 'grunt'] : phase === 2 ? ['sprinter', 'grunt', 'grunt'] : ['bulwark', 'sprinter', 'sprinter'];
+    types.forEach((type, i) => {
+      const spawn = this.spawnEnemy(type, this.wave, Math.max(0.5, e.dist - 0.8 - i * 0.25));
+      spawn.lane = (i - 1) * 0.28;
+    });
+    this.blasts.push({ x: e.pos.x, y: e.pos.y, radius: 1.4, ttl: 0.7, maxTtl: 0.7, kind: 'summon', seed: Math.floor(this.rand() * 999) });
+    this.fx.push({ kind: 'summon', x: e.pos.x, y: e.pos.y });
+    const s = sampleTrack(this.map.track, Math.max(0.5, e.dist - 0.9));
+    for (let i = 0; i < 3; i++) {
+      const angle = (i / 3) * Math.PI * 2;
+      this.blasts.push({
+        x: s.x + Math.cos(angle) * 0.5,
+        y: s.y + Math.sin(angle) * 0.5,
+        radius: 0.6,
+        ttl: 0.5,
+        maxTtl: 0.5,
+        kind: 'summon',
+        seed: i,
+      });
+    }
+    this.audioQueue.push('summon');
+  }
+
+  private reachCore(e: Enemy): void {
+    if (e.dead) return;
+    e.dead = true;
+    this.stats.leaks += 1;
+    this.coreHp = Math.max(0, this.coreHp - e.coreDamage);
+    this.coreFlash = 1;
+    this.shake = Math.max(this.shake, e.type === 'boss' ? 1 : 0.45);
+    this.fx.push({ kind: 'coreHit', x: e.pos.x, y: e.pos.y });
+    this.audioQueue.push('coreHit');
+    this.floaters.push({
+      x: this.map.core.x,
+      y: this.map.core.y,
+      z: 2.6,
+      text: `-${e.coreDamage}`,
+      color: '#ff7566',
+      ttl: 1.3,
+      maxTtl: 1.3,
+      size: 20,
+    });
+    if (e.type === 'boss') {
+      this.notify('The Guardian reached the core!', 'bad');
+    } else if (this.coreHp > 0 && this.coreHp <= 5 && this.coreHp % 3 === 0) {
+      this.notify(`Core critical — ${this.coreHp} integrity left`, 'bad');
+    }
+    if (this.coreHp <= 0) this.lose();
+  }
+
+  private updateTowers(dt: number): void {
+    for (const tower of this.towers) {
+      tower.cooldown -= dt;
+      tower.recoil = Math.max(0, tower.recoil - dt * 4.5);
+      tower.flash = Math.max(0, tower.flash - dt * 6);
+      tower.resonanceLock = Math.max(0, tower.resonanceLock - dt);
+      const stats = tower.stats;
+      if (stats.shardInterval > 0) {
+        tower.shardCooldown -= dt;
+      }
+      const target = this.acquire(tower);
+      tower.targetId = target ? target.id : null;
+      if (!target) continue;
+      const pos = this.towerPosition(tower);
+      const angle = Math.atan2(target.pos.y - pos.y, target.pos.x - pos.x);
+      tower.aimAngle = angleLerp(tower.aimAngle, angle, 1 - Math.exp(-dt * 12));
+
+      if (stats.shardInterval > 0 && tower.shardCooldown <= 0) {
+        this.fireShard(tower, target);
+        tower.shardCooldown = stats.shardInterval;
+      }
+      if (tower.cooldown <= 0) {
+        this.fire(tower, target);
+        tower.cooldown = 1 / Math.max(0.05, stats.fireRate);
+      }
+    }
+  }
+
+  private acquire(tower: Tower): Enemy | null {
+    const pos = this.towerPosition(tower);
+    const range = tower.stats.range;
+    let best: Enemy | null = null;
+    for (const e of this.enemies) {
+      if (e.dead) continue;
+      if (Math.hypot(e.pos.x - pos.x, e.pos.y - pos.y) > range) continue;
+      if (!best) {
+        best = e;
+        continue;
+      }
+      switch (tower.targetMode) {
+        case 'first':
+          if (e.dist > best.dist) best = e;
+          break;
+        case 'last':
+          if (e.dist < best.dist) best = e;
+          break;
+        case 'strongest':
+          if (e.hp > best.hp) best = e;
+          break;
+        case 'weakest':
+          if (e.hp < best.hp) best = e;
+          break;
+        case 'closest':
+          if (dist(e.pos, pos) < dist(best.pos, pos)) best = e;
+          break;
+      }
+    }
+    return best;
+  }
+
+  private fire(tower: Tower, target: Enemy): void {
+    const def = TOWERS[tower.type];
+    const stats = tower.stats;
+    const pos = this.towerPosition(tower);
+    tower.recoil = 1;
+    tower.flash = 1;
+    const muzZ = tower.type === 'ranger' ? 1.7 : tower.type === 'bombard' ? 1.85 : tower.type === 'frostwell' ? 2.0 : 1.9;
+    const start = { x: pos.x, y: pos.y };
+
+    if (def.attackKind === 'arrow') {
+      const shots = Math.max(1, Math.round(stats.shots));
+      for (let i = 0; i < shots; i++) {
+        this.spawnProjectile('arrow', start, target, stats.damage, {
+          aoe: 0,
+          armorPierce: stats.armorPierce,
+          mark: stats.mark,
+          markDuration: stats.markDuration,
+          speed: stats.projSpeed,
+          towerUid: tower.uid,
+          z: muzZ,
+          spread: shots > 1 ? (i - (shots - 1) / 2) * 0.09 : 0,
+        });
+      }
+      this.audioQueue.push('arrow');
+      this.fx.push({ kind: 'impact', x: start.x, y: start.y, z: muzZ, attack: 'arrow', radius: 0.2 });
+    } else if (def.attackKind === 'cannon') {
+      this.spawnProjectile('shell', start, target, stats.damage, {
+        aoe: stats.aoe,
+        armorPierce: stats.armorPierce,
+        cluster: stats.cluster,
+        clusterDamage: stats.clusterDamage,
+        speed: stats.projSpeed,
+        towerUid: tower.uid,
+        z: muzZ,
+        arc: 1.4 + stats.range * 0.18,
+      });
+      this.audioQueue.push('cannon');
+      this.fx.push({ kind: 'impact', x: start.x, y: start.y, z: muzZ, attack: 'cannon', radius: 0.35 });
+    } else if (def.attackKind === 'ice') {
+      this.spawnProjectile('ice', start, target, stats.damage, {
+        aoe: 0.95,
+        slowFactor: stats.slowFactor,
+        slowDuration: stats.slowDuration,
+        splashSlow: 0.95,
+        speed: stats.projSpeed,
+        towerUid: tower.uid,
+        z: muzZ,
+      });
+      this.audioQueue.push('ice');
+    } else {
+      this.fireLightning(tower, target);
+    }
+  }
+
+  private fireLightning(tower: Tower, target: Enemy): void {
+    const stats = tower.stats;
+    const pos = this.towerPosition(tower);
+    const targets: Enemy[] = [target];
+    const hit = new Set<number>([target.id]);
+    let last = target;
+    const chainRange = stats.chainRange * (this.isChilled(target) ? 1 + RESONANCE.chillChainBonus : 1);
+    if (this.isChilled(target)) {
+      this.resonanceProc(tower, target, 'RESONANCE', '#a9e9ff');
+    }
+    for (let i = 0; i < stats.chain; i++) {
+      let best: Enemy | null = null;
+      let bestDist = chainRange;
+      for (const e of this.enemies) {
+        if (e.dead || hit.has(e.id)) continue;
+        const d = dist(e.pos, last.pos);
+        if (d <= bestDist) {
+          best = e;
+          bestDist = d;
+        }
+      }
+      if (!best) break;
+      targets.push(best);
+      hit.add(best.id);
+      last = best;
+    }
+    const pts = [{ x: pos.x, y: pos.y, z: 2.0 }];
+    targets.forEach((e, i) => {
+      pts.push({ x: e.pos.x, y: e.pos.y, z: e.type === 'boss' ? 1.5 : 0.55 });
+      const dmg = stats.damage * Math.pow(stats.chainFalloff, i);
+      this.damage(e, dmg, 'lightning', { armorPierce: stats.armorPierce, tower });
+    });
+    this.beams.push({ pts, ttl: 0.22, maxTtl: 0.22, kind: 'lightning', seed: Math.floor(this.rand() * 100000) });
+    this.audioQueue.push('lightning');
+    this.fx.push({ kind: 'impact', x: target.pos.x, y: target.pos.y, z: 0.6, attack: 'lightning', radius: 0.5 });
+    tower.recoil = 1;
+    tower.flash = 1;
+  }
+
+  private fireShard(tower: Tower, target: Enemy): void {
+    const stats = tower.stats;
+    const pos = this.towerPosition(tower);
+    this.spawnProjectile('shard', { x: pos.x, y: pos.y }, target, stats.shardDamage, {
+      aoe: stats.shardSplash,
+      speed: 14,
+      towerUid: tower.uid,
+      z: 2.3,
+      spin: 1,
+    });
+    tower.recoil = 0.6;
+    this.audioQueue.push('shard');
+  }
+
+  private spawnProjectile(
+    kind: ProjectileKind,
+    start: Vec,
+    target: Enemy,
+    damage: number,
+    opts: {
+      aoe?: number;
+      armorPierce?: number;
+      slowFactor?: number;
+      slowDuration?: number;
+      splashSlow?: number;
+      cluster?: number;
+      clusterDamage?: number;
+      mark?: number;
+      markDuration?: number;
+      speed?: number;
+      towerUid?: number;
+      z?: number;
+      arc?: number;
+      spread?: number;
+      spin?: number;
+    },
+  ): void {
+    const tx = target.pos.x;
+    const ty = target.pos.y;
+    const d = Math.max(0.25, dist(start, { x: tx, y: ty }));
+    const speed = opts.speed ?? 14;
+    const sz = opts.z ?? 0.8;
+    const spread = opts.spread ?? 0;
+    const sx = start.x + Math.cos(towerOffsetAngle(target, start) + spread) * 0.15;
+    const sy = start.y + Math.sin(towerOffsetAngle(target, start) + spread) * 0.15;
+    this.projectiles.push({
+      id: this.nextProjectileId++,
+      kind,
+      sx,
+      sy,
+      x: sx,
+      y: sy,
+      z: sz,
+      tx,
+      ty,
+      targetId: target.id,
+      t: 0,
+      duration: Math.max(0.1, d / speed),
+      arc: opts.arc ?? 0,
+      angle: Math.atan2(ty - start.y, tx - start.x),
+      spin: opts.spin ?? 0,
+      damage,
+      aoe: opts.aoe ?? 0,
+      armorPierce: opts.armorPierce ?? 0,
+      slowFactor: opts.slowFactor ?? 0,
+      slowDuration: opts.slowDuration ?? 0,
+      splashSlow: opts.splashSlow ?? 0,
+      cluster: opts.cluster ?? 0,
+      clusterDamage: opts.clusterDamage ?? 0,
+      mark: opts.mark ?? 0,
+      markDuration: opts.markDuration ?? 0,
+      towerUid: opts.towerUid ?? 0,
+      dead: false,
+    });
+  }
+
+  private updateProjectiles(dt: number): void {
+    for (const p of this.projectiles) {
+      if (p.dead) continue;
+      const target = p.targetId != null ? this.enemies.find((e) => e.id === p.targetId && !e.dead) : undefined;
+      if (target) {
+        p.tx = target.pos.x;
+        p.ty = target.pos.y;
+      } else if (p.kind === 'arrow' || p.kind === 'ice' || p.kind === 'shard') {
+        p.dead = true;
+        continue;
+      }
+      const prevX = p.x;
+      const prevY = p.y;
+      p.t += dt / p.duration;
+      const t = Math.min(1, p.t);
+      p.x = p.sx + (p.tx - p.sx) * t;
+      p.y = p.sy + (p.ty - p.sy) * t;
+      p.angle = Math.atan2(p.y - prevY, p.x - prevX);
+      p.z = p.kind === 'shell'
+        ? 0.35 + Math.sin(Math.PI * t) * p.arc
+        : p.kind === 'ice'
+          ? 0.7 + Math.sin(Math.PI * t) * 0.25
+          : p.kind === 'shard'
+            ? 1.5 + Math.sin(Math.PI * t) * 0.5
+            : 0.55 + Math.sin(t * Math.PI) * 0.35;
+      if (p.t >= 1) {
+        this.impact(p, target);
+        p.dead = true;
+      }
+    }
+    this.projectiles = this.projectiles.filter((p) => !p.dead);
+  }
+
+  private impact(p: Projectile, target: Enemy | undefined): void {
+    if (p.kind === 'arrow') {
+      if (!target) return;
+      this.damage(target, p.damage, 'arrow', { armorPierce: p.armorPierce });
+      if (!target.dead && p.mark > 0) {
+        target.markUntil = Math.max(target.markUntil, this.time + p.markDuration);
+        target.markBonus = Math.max(target.markBonus, p.mark);
+        this.fx.push({ kind: 'mark', x: target.pos.x, y: target.pos.y });
+      }
+      this.fx.push({ kind: 'impact', x: p.tx, y: p.ty, z: 0.55, attack: 'arrow', radius: 0.3 });
+      return;
+    }
+    if (p.kind === 'shell') {
+      const source = this.towers.find((t) => t.uid === p.towerUid);
+      this.explode(p.tx, p.ty, p.aoe, p.damage, p.armorPierce, p.cluster, p.clusterDamage, source);
+      this.blasts.push({
+        x: p.tx,
+        y: p.ty,
+        radius: Math.max(0.6, p.aoe),
+        ttl: 0.5,
+        maxTtl: 0.5,
+        kind: 'cannon',
+        seed: Math.floor(this.rand() * 100000),
+      });
+      this.fx.push({ kind: 'impact', x: p.tx, y: p.ty, z: 0.2, attack: 'cannon', radius: p.aoe });
+      this.audioQueue.push('explosion');
+      this.shake = Math.max(this.shake, 0.18);
+      return;
+    }
+    if (p.kind === 'ice') {
+      if (target) this.damage(target, p.damage, 'ice', { armorPierce: p.armorPierce });
+      const splash = p.splashSlow;
+      if (splash > 0) {
+        for (const e of this.enemies) {
+          if (e.dead) continue;
+          if (Math.hypot(e.pos.x - p.tx, e.pos.y - p.ty) <= splash) {
+            this.applyChill(e, p.slowFactor, p.slowDuration);
+          }
+        }
+      }
+      this.blasts.push({
+        x: p.tx,
+        y: p.ty,
+        radius: Math.max(0.6, splash),
+        ttl: 0.45,
+        maxTtl: 0.45,
+        kind: 'ice',
+        seed: Math.floor(this.rand() * 100000),
+      });
+      this.fx.push({ kind: 'impact', x: p.tx, y: p.ty, z: 0.3, attack: 'ice', radius: p.aoe });
+      this.audioQueue.push('iceHit');
+      return;
+    }
+    // shard
+    if (p.aoe > 0) {
+      for (const e of this.enemies) {
+        if (e.dead) continue;
+        if (Math.hypot(e.pos.x - p.tx, e.pos.y - p.ty) <= p.aoe) {
+          const falloff = 1 - 0.25 * (Math.hypot(e.pos.x - p.tx, e.pos.y - p.ty) / p.aoe);
+          this.damage(e, p.damage * falloff, 'ice', { armorPierce: p.armorPierce });
+        }
+      }
+    } else if (target) {
+      this.damage(target, p.damage, 'ice', { armorPierce: p.armorPierce });
+    }
+    this.blasts.push({
+      x: p.tx,
+      y: p.ty,
+      radius: Math.max(0.5, p.aoe),
+      ttl: 0.4,
+      maxTtl: 0.4,
+      kind: 'cluster',
+      seed: Math.floor(this.rand() * 100000),
+    });
+    this.fx.push({ kind: 'impact', x: p.tx, y: p.ty, z: 0.3, attack: 'ice', radius: p.aoe });
+    this.audioQueue.push('iceHit');
+  }
+
+  private explode(
+    x: number,
+    y: number,
+    radius: number,
+    damage: number,
+    armorPierce: number,
+    cluster: number,
+    clusterDamage: number,
+    source?: Tower,
+  ): void {
+    for (const e of this.enemies) {
+      if (e.dead) continue;
+      const d = Math.hypot(e.pos.x - x, e.pos.y - y);
+      if (d <= radius + e.radius * 0.4) {
+        const falloff = 1 - 0.3 * Math.min(1, d / radius);
+        this.damage(e, damage * falloff, 'cannon', { armorPierce, tower: source });
+      }
+    }
+    if (cluster > 0) {
+      for (let i = 0; i < cluster; i++) {
+        const angle = (i / cluster) * Math.PI * 2 + this.rand() * 0.7;
+        const r = radius * (0.55 + this.rand() * 0.45);
+        const cx = x + Math.cos(angle) * r;
+        const cy = y + Math.sin(angle) * r;
+        for (const e of this.enemies) {
+          if (e.dead) continue;
+          if (Math.hypot(e.pos.x - cx, e.pos.y - cy) <= 0.62 + e.radius * 0.3) {
+            this.damage(e, clusterDamage, 'cannon', { armorPierce, tower: source });
+          }
+        }
+        this.blasts.push({
+          x: cx,
+          y: cy,
+          radius: 0.75,
+          ttl: 0.38,
+          maxTtl: 0.38,
+          kind: 'cluster',
+          seed: Math.floor(this.rand() * 100000),
+        });
+        this.fx.push({ kind: 'impact', x: cx, y: cy, z: 0.15, attack: 'cannon', radius: 0.7 });
+      }
+    }
+  }
+
+  private applyChill(e: Enemy, factor: number, duration: number): void {
+    if (factor <= 0) return;
+    const until = this.time + duration;
+    if (factor >= e.slowFactor - 0.001) {
+      e.slowFactor = Math.max(e.slowFactor, factor);
+      e.slowUntil = Math.max(e.slowUntil, until);
+    } else if (until > e.slowUntil) {
+      e.slowUntil = until;
+    }
+  }
+
+  private isChilled(e: Enemy): boolean {
+    return this.time < e.slowUntil;
+  }
+
+  private resonanceProc(tower: Tower, e: Enemy, label: string, color: string): void {
+    this.stats.resonance += 1;
+    e.resonanceFlash = 0.5;
+    if (this.time - this.lastResonanceFx > 0.55) {
+      this.lastResonanceFx = this.time;
+      this.floaters.push({
+        x: e.pos.x,
+        y: e.pos.y,
+        z: 1.6,
+        text: label,
+        color,
+        ttl: 0.9,
+        maxTtl: 0.9,
+        size: 11,
+      });
+      this.fx.push({ kind: 'resonance', x: e.pos.x, y: e.pos.y });
+    }
+  }
+
+  private auraFactor(e: Enemy): number {
+    let reduction = 0;
+    for (const other of this.enemies) {
+      if (other.dead || other.id === e.id || other.type !== 'shieldbearer') continue;
+      const def = ENEMIES.shieldbearer;
+      if (Math.hypot(other.pos.x - e.pos.x, other.pos.y - e.pos.y) <= (def.auraRadius ?? 2)) {
+        reduction = Math.max(reduction, def.auraReduction ?? 0.25);
+        other.auraFlash = Math.max(other.auraFlash, 0.3);
+      }
+    }
+    return reduction;
+  }
+
+  private damage(e: Enemy, raw: number, kind: AttackKind, opts: { armorPierce?: number; tower?: Tower } = {}): void {
+    if (e.dead || raw <= 0) return;
+    let dmg = raw;
+    const marked = this.time < e.markUntil;
+    if (marked) dmg *= 1 + e.markBonus;
+    if (kind === 'cannon') {
+      if (marked) {
+        dmg *= 1 + RESONANCE.markRangerBonus;
+        if (opts.tower) this.resonanceProc(opts.tower, e, 'MARK SYNERGY', '#ffd166');
+      }
+      if (this.isChilled(e)) {
+        dmg *= 1 + RESONANCE.chillBombardBonus;
+        if (opts.tower) this.resonanceProc(opts.tower, e, 'SHATTER', '#a9e9ff');
+      }
+    }
+    const aura = this.auraFactor(e);
+    if (aura > 0) dmg *= 1 - aura;
+    const armor = Math.max(0, e.armor * (1 - (opts.armorPierce ?? 0)));
+    dmg = Math.max(dmg * 0.18, dmg - armor);
+    if (dmg <= 0) return;
+
+    if (e.shield > 0) {
+      const absorbed = Math.min(e.shield, dmg);
+      e.shield -= absorbed;
+      dmg -= absorbed;
+      e.shieldFlash = 0.35;
+      this.stats.damage += absorbed;
+      if (e.shield <= 0) {
+        e.shield = 0;
+        e.shieldDelay = ENEMIES.boss.shieldDelay ?? 4.5;
+        this.fx.push({ kind: 'shieldBreak', x: e.pos.x, y: e.pos.y });
+        this.blasts.push({ x: e.pos.x, y: e.pos.y, radius: 1.6, ttl: 0.7, maxTtl: 0.7, kind: 'shield', seed: 3 });
+        this.floaters.push({
+          x: e.pos.x,
+          y: e.pos.y,
+          z: 2.2,
+          text: 'SHIELD BROKEN',
+          color: '#9fdcff',
+          ttl: 1.6,
+          maxTtl: 1.6,
+          size: 15,
+        });
+        this.audioQueue.push('shieldBreak');
+        this.notify('Guardian shield broken — hit it now!', 'good');
+      }
+      if (dmg <= 0) {
+        e.hpShowUntil = this.time + 2;
+        return;
+      }
+    }
+
+    e.hp -= dmg;
+    e.hitFlash = 1;
+    e.hpShowUntil = this.time + 2.4;
+    this.stats.damage += dmg;
+    if (dmg >= 12 || kind === 'cannon') {
+      this.floaters.push({
+        x: e.pos.x,
+        y: e.pos.y,
+        z: 1.2,
+        text: `${Math.round(dmg)}`,
+        color: kind === 'cannon' ? '#ffc46b' : kind === 'lightning' ? '#d9b7ff' : kind === 'ice' ? '#b7ecff' : '#ffffff',
+        ttl: 0.8,
+        maxTtl: 0.8,
+        size: dmg >= 60 ? 16 : 12,
+      });
+    }
+    if (e.hp <= 0) this.kill(e);
+  }
+
+  private kill(e: Enemy): void {
+    if (e.dead) return;
+    e.dead = true;
+    this.addCredits(e.reward);
+    this.stats.kills += 1;
+    this.addPulseCharge(e.pulse * (this.options.pulseRate ?? 1));
+    this.fx.push({ kind: 'death', x: e.pos.x, y: e.pos.y, enemy: e.type });
+    this.audioQueue.push(e.type === 'boss' ? 'bossDeath' : 'death');
+    if (e.type === 'boss') {
+      this.shake = Math.max(this.shake, 0.9);
+      this.floaters.push({
+        x: e.pos.x,
+        y: e.pos.y,
+        z: 2,
+        text: `+${e.reward}`,
+        color: '#ffd166',
+        ttl: 1.8,
+        maxTtl: 1.8,
+        size: 20,
+      });
+      this.notify('The Rift Guardian falls. Hold the line!', 'good');
+      this.blasts.push({ x: e.pos.x, y: e.pos.y, radius: 3, ttl: 1.4, maxTtl: 1.4, kind: 'shield', seed: 9 });
+    } else if (e.reward >= 25) {
+      this.floaters.push({ x: e.pos.x, y: e.pos.y, z: 1.1, text: `+${e.reward}`, color: '#ffd166', ttl: 0.9, maxTtl: 0.9, size: 12 });
+    }
+    if (this.isChilled(e)) {
+      this.blasts.push({ x: e.pos.x, y: e.pos.y, radius: 0.5, ttl: 0.4, maxTtl: 0.4, kind: 'ice', seed: 2 });
+    }
+  }
+
+  private updateFields(dt: number): void {
+    for (const f of this.fields) f.ttl -= dt;
+    this.fields = this.fields.filter((f) => f.ttl > 0);
+  }
+
+  private checkWaveComplete(): void {
+    const alive = this.enemies.some((e) => !e.dead);
+    const spawnedAll = this.spawnIndex >= this.spawnQueue.length;
+    if (alive || !spawnedAll) return;
+    const cleared = this.wave;
+    this.wavesCleared = cleared;
+    const boss = this.map.waves[cleared - 1]?.boss;
+    const bonus = GAME.waveClearBonusBase + cleared * GAME.waveClearBonusPerWave;
+    this.addCredits(bonus);
+    if (cleared >= GAME.maxWaves) {
+      this.win();
+      return;
+    }
+    this.phase = 'prep';
+    this.prepRemaining = GAME.preWaveTime;
+    this.pulse.armed = false;
+    this.projectiles = [];
+    this.beams = [];
+    this.notify(`Wave ${cleared} cleared  +${bonus} credits`, 'good');
+    this.announce(`Wave ${cleared} cleared`, boss ? 'The Guardian is beaten. The rift closes.' : 'The rift quiets — for now.', false);
+    this.audioQueue.push('waveClear');
+  }
+
+  private win(): void {
+    if (this.phase === 'won') return;
+    this.phase = 'won';
+    this.pulse.armed = false;
+    this.result = this.buildResult();
+    this.audioQueue.push('win');
+  }
+
+  private lose(): void {
+    if (this.phase === 'lost') return;
+    this.phase = 'lost';
+    this.pulse.armed = false;
+    this.enemies.forEach((e) => (e.dead = true));
+    this.result = this.buildResult();
+    this.audioQueue.push('lose');
+  }
+
+  private buildResult(): MatchResult {
+    const victory = this.phase === 'won';
+    const stars = victory ? (this.coreHp >= GAME.starThresholds[1] ? 3 : this.coreHp >= GAME.starThresholds[0] ? 2 : 1) : 0;
+    const shards = victory ? 15 + stars * 10 + (this.map.difficulty - 1) * 5 : 0;
+    return {
+      mapId: this.map.id,
+      mapName: this.map.name,
+      victory,
+      waves: victory ? GAME.maxWaves : this.wavesCleared,
+      kills: this.stats.kills,
+      creditsEarned: this.stats.creditsEarned,
+      shards,
+      stars,
+      coreHp: this.coreHp,
+      coreMax: this.coreMax,
+      duration: this.time,
+      towers: this.stats.towers,
+      resonance: this.stats.resonance,
+      difficulty: this.map.difficulty,
+    };
+  }
+
+  drainAudio(): string[] {
+    if (this.audioQueue.length === 0) return [];
+    const out = this.audioQueue;
+    this.audioQueue = [];
+    return out;
+  }
+
+  // ---------------------------------------------------------------- snapshot
+
+  snapshot(): GameSnapshot {
+    const selectedTower = this.towers.find((t) => t.uid === this.selectedUid) ?? null;
+    let selected: SelectedTowerView | null = null;
+    if (selectedTower) {
+      const def = TOWERS[selectedTower.type];
+      const branch = selectedTower.branch ? def.branches.find((b) => b.id === selectedTower.branch) : null;
+      const upgrades: SelectedTowerView['upgrades'] = [];
+      if (selectedTower.tier < MAX_TIER) {
+        const list = branch ? [branch] : def.branches;
+        for (const b of list) {
+          const next = b.tiers[selectedTower.tier];
+          if (!next) continue;
+          upgrades.push({
+            branch: b.id,
+            branchName: b.name,
+            title: next.name,
+            cost: next.cost,
+            description: next.description,
+            canAfford: this.credits >= next.cost,
+          });
+        }
+      }
+      selected = {
+        uid: selectedTower.uid,
+        type: selectedTower.type,
+        name: def.name,
+        level: 1 + selectedTower.tier,
+        branch: selectedTower.branch,
+        branchName: branch?.name ?? null,
+        tier: selectedTower.tier,
+        targetMode: selectedTower.targetMode,
+        invested: selectedTower.invested,
+        sellValue: Math.floor(selectedTower.invested * GAME.sellRate),
+        stats: selectedTower.stats,
+        maxed: selectedTower.tier >= MAX_TIER,
+        upgrades,
+      };
+    }
+    const waveDef = this.nextWaveDef;
+    const bossEnemy = this.enemies.find((e) => e.type === 'boss' && !e.dead) ?? null;
+    return {
+      phase: this.phase,
+      paused: this.paused,
+      speed: this.speed,
+      autoStart: this.autoStart,
+      wave: this.wave,
+      maxWaves: GAME.maxWaves,
+      wavesCleared: this.wavesCleared,
+      credits: this.credits,
+      coreHp: this.coreHp,
+      coreMax: this.coreMax,
+      waveActive: this.phase === 'wave',
+      prepRemaining: this.prepRemaining,
+      earlyBonus: this.earlyBonus,
+      nextWave: waveDef
+        ? {
+            index: waveDef.index,
+            name: waveDef.name,
+            boss: waveDef.boss,
+            groups: this.previewGroups(waveDef),
+          }
+        : null,
+      buildType: this.buildType,
+      selected,
+      pulse: {
+        charge: this.pulse.charge,
+        max: this.pulse.max,
+        ready: this.pulse.charge >= this.pulse.max,
+        armed: this.pulse.armed,
+      },
+      boss: bossEnemy
+        ? {
+            hp: bossEnemy.hp,
+            max: bossEnemy.maxHp,
+            shield: Math.max(0, bossEnemy.shield),
+            maxShield: bossEnemy.shieldMax,
+            phase: bossEnemy.phase,
+          }
+        : null,
+      notices: this.notices.map((n) => ({ ...n })),
+      announcement: this.announcement ? { ...this.announcement } : null,
+      canAfford: {
+        ranger: this.credits >= TOWERS.ranger.cost,
+        bombard: this.credits >= TOWERS.bombard.cost,
+        frostwell: this.credits >= TOWERS.frostwell.cost,
+        stormcoil: this.credits >= TOWERS.stormcoil.cost,
+      },
+      stats: {
+        kills: this.stats.kills,
+        leaks: this.stats.leaks,
+        resonance: this.stats.resonance,
+        creditsEarned: this.stats.creditsEarned,
+        towers: this.stats.towers,
+      },
+      result: this.result,
+      duration: this.time,
+      aliveEnemies: this.enemies.filter((e) => !e.dead).length,
+      queuedEnemies: Math.max(0, this.spawnQueue.length - this.spawnIndex) + this.enemies.filter((e) => !e.dead).length,
+    };
+  }
+
+  private previewGroups(wave: WaveDef): WavePreviewGroup[] {
+    const counts = new Map<EnemyId, number>();
+    for (const g of wave.groups) {
+      counts.set(g.type, (counts.get(g.type) ?? 0) + g.count);
+    }
+    if (wave.boss) counts.set('boss', 1);
+    return [...counts.entries()].map(([type, count]) => ({
+      type,
+      name: ENEMIES[type].name,
+      count,
+    }));
+  }
+}
+
+function towerOffsetAngle(target: Enemy, start: Vec): number {
+  return Math.atan2(target.pos.y - start.y, target.pos.x - start.x);
+}
+
+export function towerDef(type: TowerId): TowerDef {
+  return TOWERS[type];
+}
+
+export function enemyDef(type: EnemyId): EnemyDef {
+  return ENEMIES[type];
+}
