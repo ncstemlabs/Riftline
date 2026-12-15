@@ -82,7 +82,7 @@ export const ATTUNEMENTS: Attunement[] = [
   {
     id: 'ledger',
     name: "Warden's Ledger",
-    description: '+20% credits from every wave you clear.',
+    description: '+20% credits from every day you clear.',
     cost: 50,
     icon: 'coin',
     waveBonus: 1.2,
@@ -90,7 +90,7 @@ export const ATTUNEMENTS: Attunement[] = [
   {
     id: 'scout',
     name: "Scout's Glass",
-    description: 'The wave preview shows two waves ahead, not one.',
+    description: 'The day preview shows two days ahead, not one.',
     cost: 25,
     icon: 'wave',
     waveIntel: true,

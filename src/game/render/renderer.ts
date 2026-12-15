@@ -4,7 +4,7 @@ import { TOWERS, type TowerId } from '../config';
 import { TILE_H, TILE_W, clamp, project, sampleTrack, unproject, fitCamera, rng, type Camera, type Vec } from '../geom';
 import type { Game } from '../sim';
 import { drawDecor } from './decor';
-import { paintBackground, paintIsland, streamTracks } from './terrain';
+import { islandOutline, paintBackground, paintIsland, streamTracks } from './terrain';
 import { drawCore, drawPortal, drawTower } from './structures';
 import {
   drawBeam,
@@ -18,6 +18,7 @@ import {
   drawRangeIndicator,
 } from './units';
 import { rgba, withAlpha } from './paint';
+import type { Cache } from '../sim';
 
 interface Particle {
   x: number;
@@ -52,6 +53,15 @@ interface StreamSpark {
   len: number;
 }
 
+interface Star {
+  x: number;
+  y: number;
+  size: number;
+  phase: number;
+  speed: number;
+  bright: number;
+}
+
 export class Renderer {
   readonly canvas: HTMLCanvasElement;
   readonly game: Game;
@@ -74,6 +84,8 @@ export class Renderer {
   private viewInit = false;
   private staticDirty = false;
   private staticLayer: HTMLCanvasElement | null = null;
+  private skyLayer: HTMLCanvasElement | null = null;
+  private stars: Star[] = [];
   private particles: Particle[] = [];
   private ambient: AmbientParticle[] = [];
   private streamSparks: StreamSpark[] = [];
@@ -152,9 +164,10 @@ export class Renderer {
     this.fitScale = Math.min(availW / (w + 40), availH / (h + 80));
     // Frame the play area, not the decorative shoreline. A portrait screen is
     // twice as tall as it is wide, so this trades a slice of width for a
-    // battlefield you can actually read.
-    const byHeight = availH / (fh + 46);
-    const byWidth = availW / (fw * 0.72);
+    // battlefield you can actually read. With the larger maps the home view
+    // shows most of the road; the minimap and edge markers cover the rest.
+    const byHeight = availH / (fh * 0.78 + 46);
+    const byWidth = availW / (fw * 0.55);
     this.homeScale = Math.max(this.fitScale, Math.min(byHeight, byWidth));
     this.maxScale = this.homeScale * 2.2;
     this.homeCx = (focus.x0 + focus.x1) / 2;
@@ -222,15 +235,43 @@ export class Renderer {
       canvas.width = w;
       canvas.height = h;
     }
+    // Sky and island live on separate layers so the sky can carry stars, a sun
+    // and a moon while the island keeps its cached pixels.
+    let sky = this.skyLayer;
+    if (!sky) {
+      sky = document.createElement('canvas');
+      this.skyLayer = sky;
+    }
+    if (sky.width !== w || sky.height !== h) {
+      sky.width = w;
+      sky.height = h;
+    }
+    const sctx = sky.getContext('2d')!;
+    sctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    sctx.clearRect(0, 0, this.width, this.height);
+    paintBackground(sctx, this.game.map, this.width, this.height);
     const ctx = canvas.getContext('2d')!;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.width, this.height);
-    paintBackground(ctx, this.game.map, this.width, this.height);
     paintIsland(ctx, this.game.map, this.cam, 0);
     this.staticDirty = false;
   }
 
+  private buildStars(): void {
+    const rand = rng(this.game.map.seed ^ 0x57a75);
+    const count = Math.round((this.width * this.height) / 4200);
+    this.stars = Array.from({ length: count }, () => ({
+      x: rand() * this.width,
+      y: rand() * this.height * 0.74,
+      size: 0.5 + rand() * 1.45,
+      phase: rand() * Math.PI * 2,
+      speed: 0.5 + rand() * 1.9,
+      bright: 0.35 + rand() * 0.65,
+    }));
+  }
+
   private resetAmbient(): void {
+    this.buildStars();
     const rand = rng(this.game.map.seed ^ 0xa51f);
     const count = this.width < 720 ? 30 : 52;
     this.ambient = Array.from({ length: count }, () => ({
@@ -286,9 +327,10 @@ export class Renderer {
   }
 
   frame(dt: number): void {
-    this.t += dt;
-    const ctx = this.ctx;
     const game = this.game;
+    const anim = game.paused ? 0 : Math.min(0.1, dt * game.speed);
+    this.t += anim;
+    const ctx = this.ctx;
     const shake = game.shake;
     this.cam.shakeX = shake > 0.01 ? (Math.random() - 0.5) * 16 * shake : 0;
     this.cam.shakeY = shake > 0.01 ? (Math.random() - 0.5) * 10 * shake : 0;
@@ -296,12 +338,14 @@ export class Renderer {
     if (!this.staticLayer || this.staticDirty) this.rebuildStatic();
     ctx.fillStyle = game.map.palette.skyTop;
     ctx.fillRect(0, 0, this.width, this.height);
+    if (this.skyLayer) ctx.drawImage(this.skyLayer, 0, 0, this.width, this.height);
+    this.drawCelestial();
     if (this.staticLayer) {
       ctx.drawImage(this.staticLayer, this.cam.shakeX, this.cam.shakeY, this.width, this.height);
     }
 
     this.drainFx();
-    this.updateParticles(dt);
+    this.updateParticles(anim);
     this.drawStreamGlints();
 
     // Ground-level overlays.
@@ -330,6 +374,12 @@ export class Renderer {
         draw: () => drawTower(ctx, game.map, this.cam, tower, TOWERS[tower.type], pos, this.t),
       });
     }
+    for (const cache of game.caches) {
+      items.push({
+        depth: cache.x + cache.y + 0.05,
+        draw: () => this.drawCache(cache),
+      });
+    }
     for (const enemy of game.enemies) {
       if (enemy.dead) continue;
       items.push({
@@ -350,9 +400,403 @@ export class Renderer {
     for (const b of game.beams) drawBeam(ctx, this.cam, b, this.t);
     for (const f of game.floaters) drawFloater(ctx, this.cam, f);
     this.drawParticles();
-    this.drawAmbient(dt);
+    this.drawAmbient(anim);
+    this.drawLighting();
     this.drawVignette();
+    this.drawStars();
+    this.drawLanterns();
+    this.drawMinimap();
     this.drawEdgeMarkers();
+  }
+
+  // ------------------------------------------------------------- day & night
+
+  /** Sun and moon ride the sky behind the island as the light drains away. */
+  private drawCelestial(): void {
+    const ctx = this.ctx;
+    const w = this.width;
+    const h = this.height;
+    const t = clamp(1 - this.game.light, 0, 1);
+    const sunA = clamp(1 - t * 1.12, 0, 1);
+    if (sunA > 0.01) {
+      const sx = w * (0.1 + 0.8 * t);
+      const sy = h * (0.13 - 0.05 * Math.sin(Math.PI * t)) - h * 0.05 * Math.max(0, t - 0.72);
+      const r = Math.max(30, Math.min(w, h) * 0.11);
+      const glow = ctx.createRadialGradient(sx, sy, 0, sx, sy, r * 3.4);
+      glow.addColorStop(0, `rgba(255, 236, 170, ${0.55 * sunA})`);
+      glow.addColorStop(0.35, `rgba(255, 196, 110, ${0.24 * sunA})`);
+      glow.addColorStop(1, 'rgba(255, 170, 80, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r * 3.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(255, 244, 208, ${0.95 * sunA})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r * 0.42, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255, 220, 150, ${0.35 * sunA})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r * 0.72, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    const moonA = clamp((t - 0.56) / 0.3, 0, 1);
+    if (moonA > 0.01) {
+      const mx = w * (0.86 - 0.34 * ((t - 0.56) / 0.44));
+      const my = h * (0.12 + 0.03 * Math.sin(Math.PI * clamp((t - 0.56) / 0.44, 0, 1)));
+      const r = Math.max(24, Math.min(w, h) * 0.08);
+      const glow = ctx.createRadialGradient(mx, my, 0, mx, my, r * 3.2);
+      glow.addColorStop(0, `rgba(190, 214, 255, ${0.34 * moonA})`);
+      glow.addColorStop(1, 'rgba(150, 180, 255, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(mx, my, r * 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(232, 240, 255, ${0.94 * moonA})`;
+      ctx.beginPath();
+      ctx.arc(mx, my, r * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(178, 196, 236, ${0.5 * moonA})`;
+      ctx.beginPath();
+      ctx.arc(mx - r * 0.16, my - r * 0.1, r * 0.11, 0, Math.PI * 2);
+      ctx.arc(mx + r * 0.14, my + r * 0.12, r * 0.08, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  /** Warm noon wash, amber dusk and deep-blue night, multiplied over the world. */
+  private drawLighting(): void {
+    const ctx = this.ctx;
+    const w = this.width;
+    const h = this.height;
+    const L = clamp(this.game.light, 0, 1);
+    const stops = [
+      { l: 1.0, r: 255, g: 251, b: 238, a: 0 },
+      { l: 0.82, r: 255, g: 240, b: 208, a: 0.08 },
+      { l: 0.56, r: 255, g: 186, b: 126, a: 0.3 },
+      { l: 0.36, r: 178, g: 128, b: 168, a: 0.42 },
+      { l: 0.16, r: 66, g: 82, b: 152, a: 0.58 },
+      { l: 0.0, r: 32, g: 44, b: 110, a: 0.72 },
+    ];
+    let i = 0;
+    while (i < stops.length - 2 && L < stops[i + 1].l) i++;
+    const a = stops[i];
+    const b = stops[i + 1];
+    const k = clamp((a.l - L) / (a.l - b.l), 0, 1);
+    const r = Math.round(a.r + (b.r - a.r) * k);
+    const g = Math.round(a.g + (b.g - a.g) * k);
+    const bl = Math.round(a.b + (b.b - a.b) * k);
+    const alpha = a.a + (b.a - a.a) * k;
+    ctx.save();
+    if (alpha > 0.005) {
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, `rgba(${Math.min(255, r + 14)}, ${Math.min(255, g + 12)}, ${Math.min(255, bl + 12)}, 1)`);
+      grad.addColorStop(0.55, `rgb(${r}, ${g}, ${bl})`);
+      grad.addColorStop(1, `rgb(${Math.round(r * 0.78)}, ${Math.round(g * 0.78)}, ${Math.round(bl * 0.82)})`);
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+    }
+    // Light source glow: sun above the horizon, moon below it.
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = 1;
+    if (L > 0.5) {
+      const sa = (L - 0.5) * 0.22;
+      const g2 = ctx.createLinearGradient(0, 0, 0, h * 0.62);
+      g2.addColorStop(0, `rgba(255, 228, 164, ${sa})`);
+      g2.addColorStop(1, 'rgba(255, 228, 164, 0)');
+      ctx.fillStyle = g2;
+      ctx.fillRect(0, 0, w, h);
+    } else {
+      const na = (0.5 - L) * 0.2;
+      const g2 = ctx.createLinearGradient(0, 0, 0, h * 0.7);
+      g2.addColorStop(0, `rgba(120, 158, 255, ${na})`);
+      g2.addColorStop(1, 'rgba(120, 158, 255, 0)');
+      ctx.fillStyle = g2;
+      ctx.fillRect(0, 0, w, h);
+    }
+    ctx.restore();
+  }
+
+  /** Stars come out in the sky around the island once the sun is low. */
+  private drawStars(): void {
+    const L = clamp(this.game.light, 0, 1);
+    const vis = clamp((0.6 - L) / 0.42, 0, 1);
+    if (vis <= 0.01) return;
+    const ctx = this.ctx;
+    const w = this.width;
+    const h = this.height;
+    const outline = islandOutline(this.game.map).map((p) => project(this.cam, p.x, p.y));
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-2, -2, w + 4, h + 4);
+    outline.forEach((p, i) => {
+      if (i === 0) ctx.moveTo(p.x, p.y + 14 * this.cam.scale + 4);
+      else ctx.lineTo(p.x, p.y + 14 * this.cam.scale + 4);
+    });
+    ctx.closePath();
+    ctx.clip('evenodd');
+    for (const s of this.stars) {
+      const tw = 0.55 + 0.45 * Math.sin(this.t * s.speed + s.phase);
+      const alpha = vis * s.bright * tw;
+      if (alpha < 0.03) continue;
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = s.size > 1.3 ? '#fff4d6' : '#d8e4ff';
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+      ctx.fill();
+      if (s.size > 1.5) {
+        ctx.globalAlpha = alpha * 0.5;
+        ctx.strokeStyle = '#eaf1ff';
+        ctx.lineWidth = 0.7;
+        ctx.beginPath();
+        ctx.moveTo(s.x - s.size * 3, s.y);
+        ctx.lineTo(s.x + s.size * 3, s.y);
+        ctx.moveTo(s.x, s.y - s.size * 3);
+        ctx.lineTo(s.x, s.y + s.size * 3);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  /** Warm lantern pools under every tower once dusk settles in. */
+  private drawLanterns(): void {
+    const night = clamp((0.52 - this.game.light) / 0.45, 0, 1);
+    if (night <= 0.02) return;
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const tower of this.game.towers) {
+      const pos = this.game.towerPosition(tower);
+      const p = project(this.cam, pos.x, pos.y, 1.25);
+      const rad = Math.max(16, 36 * this.cam.scale);
+      const flick = 0.86 + 0.14 * Math.sin(this.t * 5 + tower.uid * 1.7);
+      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rad * 2);
+      g.addColorStop(0, `rgba(255, 206, 122, ${0.46 * night * flick})`);
+      g.addColorStop(0.45, `rgba(255, 168, 82, ${0.17 * night * flick})`);
+      g.addColorStop(1, 'rgba(255, 150, 60, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, rad * 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const core = project(this.cam, this.game.map.core.x, this.game.map.core.y, 1.6);
+    const cr = Math.max(26, 64 * this.cam.scale);
+    const cg = ctx.createRadialGradient(core.x, core.y, 0, core.x, core.y, cr * 2);
+    cg.addColorStop(0, `rgba(255, 214, 140, ${0.5 * night})`);
+    cg.addColorStop(1, 'rgba(255, 190, 110, 0)');
+    ctx.fillStyle = cg;
+    ctx.beginPath();
+    ctx.arc(core.x, core.y, cr * 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // ------------------------------------------------------------- supply caches
+
+  private drawCache(c: Cache): void {
+    const ctx = this.ctx;
+    const p = project(this.cam, c.x, c.y, 0);
+    const s = this.cam.scale;
+    const bob = Math.sin(this.t * 2.8 + c.id * 1.3) * 2.4 * s;
+    const fade = c.ttl < 3 ? 0.45 + 0.55 * Math.abs(Math.sin(this.t * 8)) : 1;
+    const col = c.kind === 'credits' ? '#ffcf6a' : c.kind === 'pulse' ? '#8ff0ff' : '#ff9c8f';
+    const r = 12 * s;
+    ctx.save();
+    ctx.globalAlpha = fade;
+    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 3);
+    g.addColorStop(0, withAlpha(col, 0.42));
+    g.addColorStop(1, withAlpha(col, 0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, r * 3, r * 1.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Light pillar so a crate is easy to spot anywhere on the map.
+    const beam = ctx.createLinearGradient(p.x, p.y - r * 7, p.x, p.y);
+    beam.addColorStop(0, withAlpha(col, 0));
+    beam.addColorStop(1, withAlpha(col, 0.3));
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(p.x - r * 0.55, p.y);
+    ctx.lineTo(p.x - r * 0.16, p.y - r * 7);
+    ctx.lineTo(p.x + r * 0.16, p.y - r * 7);
+    ctx.lineTo(p.x + r * 0.55, p.y);
+    ctx.closePath();
+    ctx.fill();
+    // Ring timer.
+    ctx.strokeStyle = withAlpha(col, 0.8);
+    ctx.lineWidth = Math.max(1.5, 2.2 * s);
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, r * 1.5, r * 0.8, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (c.ttl / c.maxTtl));
+    ctx.stroke();
+    // Chest.
+    const cy = p.y - r * 1.15 + bob;
+    ctx.fillStyle = '#2c1f17';
+    ctx.strokeStyle = col;
+    ctx.lineWidth = Math.max(1.2, 1.8 * s);
+    ctx.beginPath();
+    ctx.roundRect(p.x - r, cy - r * 0.62, r * 2, r * 1.24, r * 0.3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = withAlpha(col, 0.9);
+    ctx.beginPath();
+    ctx.roundRect(p.x - r * 0.3, cy - r * 0.24, r * 0.6, r * 0.46, r * 0.12);
+    ctx.fill();
+    ctx.strokeStyle = withAlpha('#ffffff', 0.55);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(p.x - r * 0.86, cy - r * 0.16);
+    ctx.lineTo(p.x + r * 0.86, cy - r * 0.16);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // ------------------------------------------------------------------ minimap
+
+  private minimapBounds(): { x: number; y: number; w: number; h: number } {
+    const w = clamp(this.width * 0.2, 66, 100);
+    const h = w * (TILE_H / TILE_W);
+    return { x: this.width - w - 10, y: 92, w, h };
+  }
+
+  private minimapPoint(x: number, y: number, r: { x: number; y: number; w: number; h: number }): { x: number; y: number } {
+    const b = this.game.map.bounds;
+    const cx = (b.x0 + b.x1) / 2;
+    const cy = (b.y0 + b.y1) / 2;
+    const halfW = (b.x1 - b.x0 + b.y1 - b.y0) * TILE_W * 0.25;
+    const halfH = halfW * (TILE_H / TILE_W);
+    const u = (x - y - (cx - cy)) * TILE_W * 0.5;
+    const v = (x + y - (cx + cy)) * TILE_H * 0.5;
+    return {
+      x: r.x + r.w / 2 + (u / halfW) * (r.w / 2 - 4),
+      y: r.y + r.h / 2 + (v / halfH) * (r.h / 2 - 3),
+    };
+  }
+
+  /** Click inside the minimap to jump the camera there. Returns true if used. */
+  clickMinimap(sx: number, sy: number): boolean {
+    const r = this.minimapBounds();
+    if (sx < r.x - 2 || sx > r.x + r.w + 2 || sy < r.y - 2 || sy > r.y + r.h + 2) return false;
+    const b = this.game.map.bounds;
+    const cx = (b.x0 + b.x1) / 2;
+    const cy = (b.y0 + b.y1) / 2;
+    const halfW = (b.x1 - b.x0 + b.y1 - b.y0) * TILE_W * 0.25;
+    const halfH = halfW * (TILE_H / TILE_W);
+    const u = ((sx - (r.x + r.w / 2)) / (r.w / 2 - 4)) * halfW;
+    const v = ((sy - (r.y + r.h / 2)) / (r.h / 2 - 3)) * halfH;
+    const a = u / (TILE_W * 0.5) + (cx - cy);
+    const c = v / (TILE_H * 0.5) + (cx + cy);
+    const x = clamp((a + c) / 2, b.x0, b.x1);
+    const y = clamp((c - a) / 2, b.y0, b.y1);
+    this.panX = -((x - y) - (cx - cy)) * (TILE_W * 0.5) * this.viewScale;
+    this.panY = -((x + y) - (cx + cy)) * (TILE_H * 0.5) * this.viewScale + this.height * 0.015;
+    this.applyView();
+    return true;
+  }
+
+  private drawMinimap(): void {
+    const ctx = this.ctx;
+    const game = this.game;
+    const map = game.map;
+    const r = this.minimapBounds();
+    const P = map.palette;
+    ctx.save();
+    ctx.globalAlpha = 0.94;
+    ctx.fillStyle = 'rgba(5, 10, 20, 0.86)';
+    ctx.strokeStyle = 'rgba(242, 200, 121, 0.42)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(r.x, r.y, r.w, r.h, 9);
+    ctx.fill();
+    ctx.stroke();
+    ctx.clip();
+    // Island diamond.
+    const b = map.bounds;
+    const corners = [
+      this.minimapPoint(b.x0, b.y0, r),
+      this.minimapPoint(b.x1, b.y0, r),
+      this.minimapPoint(b.x1, b.y1, r),
+      this.minimapPoint(b.x0, b.y1, r),
+    ];
+    ctx.beginPath();
+    corners.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    ctx.closePath();
+    ctx.fillStyle = withAlpha(P.grassA, 0.3);
+    ctx.fill();
+    ctx.strokeStyle = withAlpha(P.grassA, 0.55);
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+    // Road.
+    ctx.beginPath();
+    const pts = map.track.pts;
+    for (let i = 0; i < pts.length; i += 3) {
+      const p = this.minimapPoint(pts[i].x, pts[i].y, r);
+      if (i === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    }
+    const lastP = this.minimapPoint(pts[pts.length - 1].x, pts[pts.length - 1].y, r);
+    ctx.lineTo(lastP.x, lastP.y);
+    ctx.strokeStyle = '#f7e3b8';
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    // Free pads.
+    ctx.fillStyle = 'rgba(232, 192, 122, 0.55)';
+    for (const pad of game.pads) {
+      if (pad.tower) continue;
+      const p = this.minimapPoint(pad.pos.x, pad.pos.y, r);
+      ctx.fillRect(p.x - 0.7, p.y - 0.7, 1.4, 1.4);
+    }
+    // Towers.
+    for (const tower of game.towers) {
+      const pos = game.towerPosition(tower);
+      const p = this.minimapPoint(pos.x, pos.y, r);
+      ctx.fillStyle = TOWERS[tower.type].color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 1.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Rift, core, caches, enemies.
+    const rift = this.minimapPoint(map.path[0].x, map.path[0].y, r);
+    ctx.fillStyle = '#c9a6ff';
+    ctx.beginPath();
+    ctx.arc(rift.x, rift.y, 2.1, 0, Math.PI * 2);
+    ctx.fill();
+    const core = this.minimapPoint(map.core.x, map.core.y, r);
+    ctx.fillStyle = '#ffd166';
+    ctx.beginPath();
+    ctx.arc(core.x, core.y, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    for (const c of game.caches) {
+      const p = this.minimapPoint(c.x, c.y, r);
+      ctx.fillStyle = '#8ff0ff';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#ff6b5c';
+    for (const e of game.enemies) {
+      if (e.dead) continue;
+      const p = this.minimapPoint(e.pos.x, e.pos.y, r);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, e.type === 'boss' ? 2.4 : 1.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Viewport.
+    const tl = this.minimapPoint(unproject(this.cam, 0, 0).x, unproject(this.cam, 0, 0).y, r);
+    const tr = this.minimapPoint(unproject(this.cam, this.width, 0).x, unproject(this.cam, this.width, 0).y, r);
+    const br = this.minimapPoint(unproject(this.cam, this.width, this.height).x, unproject(this.cam, this.width, this.height).y, r);
+    const bl = this.minimapPoint(unproject(this.cam, 0, this.height).x, unproject(this.cam, 0, this.height).y, r);
+    ctx.beginPath();
+    [tl, tr, br, bl].forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    ctx.closePath();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
   }
 
   /** Arrow badges that point at the core and rift when they sit off screen. */

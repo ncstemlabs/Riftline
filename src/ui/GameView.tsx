@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ENEMIES, MAX_TIER, TARGET_MODES, TOWERS, TOWER_ORDER, type MapDef, type TargetMode, type TowerId } from '../game/config';
+import { BOONS_BY_ID, ENEMIES, TARGET_MODES, TOWERS, TOWER_ORDER, type MapDef, type TargetMode, type TowerId } from '../game/config';
 import { Game, type GameSnapshot, type MatchResult, type SelectedTowerView } from '../game/sim';
 import { matchOptions, type SaveData } from '../game/save';
 import { Renderer } from '../game/render/renderer';
@@ -203,6 +203,8 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) return;
       const key = event.key.toLowerCase();
+      // A focused button owns Space and Enter, so keyboard users can activate it.
+      if ((key === ' ' || key === 'enter') && target && target.closest('button, [role="button"]')) return;
       const ended = game.phase === 'won' || game.phase === 'lost';
       // A full-screen sheet or result owns the keyboard. Never drive the
       // hidden battlefield from behind an opaque overlay.
@@ -250,6 +252,17 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [cancelModes, closeHelp, game, openHelp, refresh, selectBuild, showHelp, toggleFullscreen, togglePause]);
+
+  // Pointer clicks must not leave focus on a HUD button, or Space would press
+  // that button again instead of pausing. Keyboard (Tab) focus is untouched.
+  useEffect(() => {
+    const onPointerUp = (event: PointerEvent) => {
+      const el = document.activeElement as HTMLElement | null;
+      if (el && el.tagName === 'BUTTON' && event.target instanceof Node && el.contains(event.target)) el.blur();
+    };
+    window.addEventListener('pointerup', onPointerUp);
+    return () => window.removeEventListener('pointerup', onPointerUp);
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -328,6 +341,11 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
       if (!cancelled && drag.moved <= 9) {
         const renderer = rendererRef.current;
         if (renderer) {
+          const rect = renderer.canvas.getBoundingClientRect();
+          if (renderer.clickMinimap(event.clientX - rect.left, event.clientY - rect.top)) {
+            refresh();
+            return;
+          }
           const tile = renderer.toTile(event.clientX, event.clientY);
           renderer.setPointer(event.clientX, event.clientY, true);
           game.tapAt(tile.x, tile.y);
@@ -408,7 +426,39 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
 
       {fsNote && <div className="game-toast">{fsNote}</div>}
 
+      <SkyDial snap={snap} />
+
       {snap.boss && <BossBar boss={snap.boss} />}
+
+      {!snap.paused && !endPhase && snap.phase === 'prep' && snap.boonChoices.length > 0 && (
+        <div className="boon-draft" role="group" aria-label="Choose a Rift Boon">
+          <div className="boon-draft-head">
+            <span className="eyebrow">Rift Boons</span>
+            <span className="boon-draft-sub">Take one blessing before the next day</span>
+          </div>
+          <div className="boon-cards">
+            {snap.boonChoices.map((b) => (
+              <button
+                key={b.id}
+                className={`boon-card rarity-${b.rarity}`}
+                onClick={() => {
+                  audio.unlock();
+                  if (game.pickBoon(b.id)) audio.play('boon');
+                  refresh();
+                }}
+              >
+                <span className="boon-card-icon">
+                  <Icon name={b.icon} size={19} />
+                </span>
+                <span className="boon-card-copy">
+                  <strong>{b.name}</strong>
+                  <span>{b.blurb}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {snap.announcement && (
         <div
@@ -423,7 +473,7 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
 
       <div className="wave-preview panel">
         <div className="wave-preview-head">
-          <span className="eyebrow">{snap.nextWave ? 'Next wave' : 'Final stand'}</span>
+          <span className="eyebrow">{snap.nextWave ? 'Next day' : 'Final stand'}</span>
           {snap.nextWave && <span className="wave-preview-name">{snap.nextWave.name}</span>}
         </div>
         {snap.nextWave ? (
@@ -493,10 +543,10 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
         <div className="wave-control panel">
           {snap.phase === 'prep' ? (
             <>
-              <span className="eyebrow">Calm before the storm</span>
+              <span className="eyebrow">Dawn — make ready</span>
               <div className="wave-control-row">
                 <div>
-                  <strong>Wave {Math.min(snap.maxWaves, snap.wave + 1)}</strong>
+                  <strong>Day {Math.min(snap.maxWaves, snap.wave + 1)}</strong>
                   <span className="wave-control-sub">
                     {snap.autoStart
                       ? snap.prepRemaining > 0
@@ -506,7 +556,7 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
                   </span>
                 </div>
                 <button className="btn btn-primary btn-start" onClick={startWave} disabled={snap.prepRemaining <= 0 && snap.autoStart}>
-                  Start wave
+                  Start day
                   {snap.earlyBonus > 0 && <span className="early-chip">+{snap.earlyBonus}</span>}
                 </button>
               </div>
@@ -528,13 +578,13 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
             </>
           ) : (
             <>
-              <span className="eyebrow">{snap.phase === 'wave' ? 'Wave in progress' : 'Battle'}</span>
+              <span className="eyebrow">{snap.phase === 'wave' ? 'Hold until nightfall' : 'Battle'}</span>
               <div className="wave-control-row">
                 <div>
-                  <strong>Wave {snap.wave} of {snap.maxWaves}</strong>
+                  <strong>Day {snap.wave} of {snap.maxWaves}</strong>
                   <span className="wave-control-sub">{snap.queuedEnemies} enemies remaining</span>
                 </div>
-                <span className="live-dot" aria-label="Wave live" />
+                <span className="live-dot" aria-label="Day live" />
               </div>
             </>
           )}
@@ -575,6 +625,7 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
       {snap.paused && !endPhase && !showHelp && (
         <PauseOverlay
           settings={save.settings}
+          boons={snap.boons}
           onSettingsChange={onSettingsChange}
           onResume={togglePause}
           onRestart={onRetry}
@@ -638,8 +689,8 @@ function TopHud({
           </div>
         </div>
 
-        <div className="wave-chip" title="Wave">
-          <span className="wave-chip-label">{snap.waveActive ? 'Wave' : 'Next'}</span>
+        <div className="wave-chip day-chip" title="Day">
+          <span className="wave-chip-label">{snap.waveActive ? 'Day' : 'Next'}</span>
           <strong>{displayWave}</strong>
           <em>/{snap.maxWaves}</em>
         </div>
@@ -673,6 +724,43 @@ function TopHud({
         </button>
       </div>
       <span className="sr-only">{fullscreen ? 'Fullscreen active' : 'Windowed'}</span>
+    </div>
+  );
+}
+
+function SkyDial({ snap }: { snap: GameSnapshot }) {
+  const pct = Math.round(Math.max(0, Math.min(1, snap.light)) * 100);
+  const label =
+    snap.dayPhase === 'morning' ? 'Morning' : snap.dayPhase === 'day' ? 'Daylight' : snap.dayPhase === 'dusk' ? 'Dusk' : 'Night';
+  const sunUp = snap.light > 0.35;
+  return (
+    <div className={`sky-dial phase-${snap.dayPhase}`} role="status" aria-label={`${label}. Light ${pct} percent.`}>
+      <div className="sky-dial-main">
+        <span className="sky-dial-icon">
+          <Icon name={sunUp ? 'sun' : 'moon'} size={14} />
+        </span>
+        <span className="sky-dial-text">
+          <strong>{label}</strong>
+          <em>
+            {snap.nightBoost > 0.01 ? `Enemies +${Math.round(snap.nightBoost * 100)}% speed` : sunUp ? 'Full light' : 'Night'}
+          </em>
+        </span>
+        {snap.boons.length > 0 && (
+          <span className="sky-boons" aria-label={`${snap.boons.length} boons taken`}>
+            {snap.boons.slice(-3).map((id, i) => {
+              const def = BOONS_BY_ID[id];
+              return def ? (
+                <span key={`${id}-${i}`} className={`sky-boon rarity-${def.rarity}`} title={`${def.name}: ${def.blurb}`}>
+                  <Icon name={def.icon} size={11} />
+                </span>
+              ) : null;
+            })}
+          </span>
+        )}
+      </div>
+      <span className="sky-dial-track" aria-hidden="true">
+        <i style={{ width: `${pct}%` }} />
+      </span>
     </div>
   );
 }
@@ -738,7 +826,7 @@ function Toolbar({
           className={`pulse-btn${snap.pulse.armed ? ' armed' : ''}${snap.pulse.ready ? ' ready' : ''}`}
           onClick={onPulse}
           disabled={snap.phase !== 'wave' || !snap.pulse.ready}
-          title="Core Pulse: slow every enemy in a chosen area. Charge it by defeating enemies, then use it during a wave."
+          title="Core Pulse: slow every enemy in a chosen area. Charge it by defeating enemies, then use it during a day."
           aria-label={`Core Pulse, ${Math.round(chargePct * 100)} percent charged`}
         >
           <svg className="pulse-ring" viewBox="0 0 64 64" aria-hidden="true">
@@ -761,7 +849,7 @@ function Toolbar({
               {snap.pulse.armed
                 ? 'Click battlefield'
                 : snap.phase !== 'wave'
-                  ? 'Wave only'
+                  ? 'Day only'
                   : snap.pulse.ready
                     ? 'Q · Ready'
                     : `${Math.round(chargePct * 100)}%`}
@@ -909,12 +997,14 @@ function TowerPanel({
 
 function PauseOverlay({
   settings,
+  boons,
   onSettingsChange,
   onResume,
   onRestart,
   onMenu,
 }: {
   settings: SaveData['settings'];
+  boons: string[];
   onSettingsChange: (settings: SaveData['settings']) => void;
   onResume: () => void;
   onRestart: () => void;
@@ -925,6 +1015,22 @@ function PauseOverlay({
       <div className="pause-panel panel ornate" role="dialog" aria-modal="true" aria-label="Game paused">
         <span className="eyebrow">The rift waits</span>
         <h2 className="overlay-title">Paused</h2>
+        {boons.length > 0 && (
+          <div className="pause-boons">
+            <span className="eyebrow">Rift boons</span>
+            <div className="pause-boon-list">
+              {boons.map((id, i) => {
+                const def = BOONS_BY_ID[id];
+                return def ? (
+                  <span key={`${id}-${i}`} className={`pause-boon rarity-${def.rarity}`} title={def.blurb}>
+                    <Icon name={def.icon} size={13} />
+                    {def.name}
+                  </span>
+                ) : null;
+              })}
+            </div>
+          </div>
+        )}
         <div className="pause-actions">
           <button className="btn btn-primary" onClick={onResume}>
             Resume

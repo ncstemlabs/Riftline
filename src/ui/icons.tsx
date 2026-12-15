@@ -30,7 +30,9 @@ export type IconName =
   | 'help'
   | 'plus'
   | 'minus'
-  | 'book';
+  | 'book'
+  | 'sun'
+  | 'moon';
 
 const PATHS: Record<IconName, ReactNode> = {
   heart: <path d="M12 20s-7.5-4.6-7.5-10A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 7.5 3c0 5.4-7.5 10-7.5 10z" />,
@@ -157,6 +159,13 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M4 5.5v16M8 8h8M8 12h6" />
     </>
   ),
+  sun: (
+    <>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2.6v2.4M12 19v2.4M2.6 12H5M19 12h2.4M5.4 5.4l1.7 1.7M16.9 16.9l1.7 1.7M18.6 5.4l-1.7 1.7M7.1 16.9l-1.7 1.7" />
+    </>
+  ),
+  moon: <path d="M20 14.4A8.2 8.2 0 0 1 9.6 4 8.4 8.4 0 1 0 20 14.4z" />,
 };
 
 export function Icon({

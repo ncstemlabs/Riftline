@@ -1,0 +1,1533 @@
+/* =====================================================================
+   RIFTLINE — menu, sub-screens and overlay theme layer.
+   Loaded after styles.css, portrait.css and theme.css.
+   Everything is scoped under .app-stage (the 9:16 frame).
+   ===================================================================== */
+
+/* ------------------------------------------------------------- backdrops */
+
+.app-stage .backdrop-shade {
+  background:
+    radial-gradient(ellipse at 50% 34%, rgba(6, 11, 24, 0) 0%, rgba(6, 11, 24, 0.28) 46%, rgba(3, 6, 14, 0.84) 100%),
+    linear-gradient(180deg, rgba(4, 8, 18, 0.58) 0%, rgba(4, 8, 18, 0.12) 30%, rgba(3, 6, 14, 0.9) 100%);
+}
+
+.app-stage .backdrop-shade.strong {
+  background:
+    radial-gradient(ellipse at 50% 28%, rgba(10, 18, 38, 0.5) 0%, rgba(4, 8, 18, 0.9) 100%),
+    linear-gradient(180deg, rgba(5, 9, 20, 0.84), rgba(4, 8, 16, 0.96));
+}
+
+.app-stage .sub-screen .screen-backdrop {
+  filter: brightness(0.55) saturate(0.9);
+}
+
+.app-stage .menu-backdrop canvas {
+  animation: rlKenBurns 26s ease-in-out infinite alternate;
+}
+
+@keyframes rlKenBurns {
+  from {
+    transform: scale(1) translateY(0);
+  }
+  to {
+    transform: scale(1.06) translateY(-1.2%);
+  }
+}
+
+.app-stage .menu-glow {
+  background:
+    radial-gradient(ellipse at 50% 40%, rgba(242, 200, 121, 0.22), rgba(242, 200, 121, 0) 62%),
+    radial-gradient(ellipse at 80% 72%, rgba(95, 224, 192, 0.12), rgba(95, 224, 192, 0) 60%);
+}
+
+/* -------------------------------------------------------------- top bars */
+
+.app-stage .brand-mark {
+  gap: 6px;
+  font-size: 9.5px;
+  letter-spacing: 0.28em;
+  color: rgba(242, 200, 121, 0.86);
+}
+
+.app-stage .brand-mark svg {
+  color: var(--gold);
+  filter: drop-shadow(0 0 6px rgba(242, 200, 121, 0.55));
+}
+
+.app-stage .shard-balance {
+  padding: 5px 10px 5px 8px;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--muted);
+  background: linear-gradient(180deg, rgba(22, 36, 62, 0.82), rgba(8, 14, 28, 0.9));
+  border: 1px solid rgba(242, 200, 121, 0.3);
+  box-shadow: 0 8px 22px -12px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.app-stage .shard-balance svg {
+  color: var(--cyan);
+  filter: drop-shadow(0 0 6px rgba(147, 236, 255, 0.45));
+}
+
+.app-stage .shard-balance strong {
+  color: #f4fbff;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------- main menu */
+
+.app-stage .menu-panel {
+  position: relative;
+  padding: 6cqw 5cqw 4.6cqw;
+  border-radius: 24px;
+  border: 1px solid rgba(242, 200, 121, 0.28);
+  background:
+    radial-gradient(120% 62% at 50% 0%, rgba(255, 214, 140, 0.2) 0%, rgba(255, 214, 140, 0.05) 36%, rgba(255, 214, 140, 0) 62%),
+    radial-gradient(90% 60% at 100% 100%, rgba(95, 224, 192, 0.1) 0%, rgba(95, 224, 192, 0) 60%),
+    linear-gradient(170deg, rgba(20, 32, 58, 0.92) 0%, rgba(9, 15, 30, 0.96) 58%, rgba(6, 10, 22, 0.98) 100%);
+  box-shadow:
+    0 34px 90px -28px rgba(0, 0, 0, 0.95),
+    0 0 0 1px rgba(0, 0, 0, 0.45),
+    0 0 70px -18px rgba(242, 200, 121, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 -30px 60px -40px rgba(95, 224, 192, 0.25);
+  animation: rlRise 0.55s var(--ease-pop) both;
+}
+
+.app-stage .menu-panel::before {
+  inset: 7px;
+  border-radius: 18px;
+  border: 1px solid rgba(242, 200, 121, 0.12);
+}
+
+.app-stage .menu-panel::after {
+  width: 64%;
+  background: linear-gradient(90deg, transparent, rgba(255, 236, 190, 0.85), transparent);
+  box-shadow: 0 0 18px rgba(255, 226, 160, 0.55);
+}
+
+.app-stage .menu-crest {
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.app-stage .crest-line {
+  width: 44px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(242, 200, 121, 0.7));
+}
+
+.app-stage .crest-line:last-child {
+  background: linear-gradient(90deg, rgba(242, 200, 121, 0.7), transparent);
+}
+
+.app-stage .crest-diamond {
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--gold-2);
+  box-shadow: 0 0 12px rgba(242, 200, 121, 0.7);
+}
+
+.app-stage .game-title {
+  font-size: 14.6cqw;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 0.98;
+  margin: 0 0 6px;
+  background: linear-gradient(180deg, #fffaf0 6%, #ffe7ae 30%, #e9b45c 58%, #b9853a 76%, #ffe2a6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter:
+    drop-shadow(0 2px 0 rgba(72, 38, 6, 0.75))
+    drop-shadow(0 8px 26px rgba(242, 190, 90, 0.45));
+  text-align: center;
+}
+
+.app-stage .game-tagline {
+  font-size: 7.4px;
+  font-weight: 500;
+  letter-spacing: 0.26em;
+  color: rgba(226, 214, 190, 0.62);
+  margin: 0 0 4.2cqw;
+}
+
+.app-stage .menu-buttons {
+  max-width: none;
+  gap: 7px;
+}
+
+.app-stage .btn-menu {
+  position: relative;
+  width: 100%;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 8px 34px 8px 9px;
+  min-height: 46px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.028));
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  text-align: left;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 10px 22px -16px rgba(0, 0, 0, 0.9);
+}
+
+.app-stage .btn-menu > svg {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  padding: 7px;
+  border-radius: 9px;
+  box-sizing: border-box;
+  color: var(--gold-2);
+  background: linear-gradient(180deg, rgba(242, 200, 121, 0.2), rgba(242, 200, 121, 0.06));
+  border: 1px solid rgba(242, 200, 121, 0.26);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.app-stage .btn-menu::after {
+  content: '\203A';
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-52%);
+  font-family: var(--sans);
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 1;
+  color: rgba(226, 214, 190, 0.36);
+  transition: transform 0.16s ease, color 0.16s ease;
+}
+
+.app-stage .btn-menu:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: rgba(242, 200, 121, 0.46);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.045));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 14px 26px -16px rgba(0, 0, 0, 0.95);
+}
+
+.app-stage .btn-menu:hover:not(:disabled)::after {
+  color: var(--gold-2);
+  transform: translate(2px, -52%);
+}
+
+.app-stage .btn-menu:active:not(:disabled) {
+  transform: translateY(1px) scale(0.99);
+}
+
+.app-stage .btn.btn-primary.btn-menu {
+  border-color: rgba(255, 240, 200, 0.92);
+  color: #2b1a05;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.03em;
+  background: linear-gradient(180deg, #fff0c4 0%, #f6c96c 44%, #de9f3e 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -2px 0 rgba(120, 70, 10, 0.35),
+    0 14px 30px -12px rgba(242, 180, 80, 0.9),
+    0 0 0 1px rgba(120, 70, 10, 0.25);
+}
+
+.app-stage .btn-primary.btn-menu > svg {
+  color: #3a2205;
+  background: linear-gradient(180deg, rgba(70, 40, 6, 0.24), rgba(70, 40, 6, 0.08));
+  border-color: rgba(90, 50, 5, 0.32);
+}
+
+.app-stage .btn-primary.btn-menu::after {
+  color: rgba(70, 40, 6, 0.55);
+}
+
+.app-stage .btn-primary.btn-menu:hover:not(:disabled) {
+  border-color: #fff6dc;
+  background: linear-gradient(180deg, #fff5d2 0%, #fbd47c 44%, #e6a945 100%);
+}
+
+.app-stage .btn-primary.btn-menu:hover:not(:disabled)::after {
+  color: #3a2205;
+}
+
+.app-stage .menu-battlefield {
+  margin-top: 3.6cqw;
+  padding: 10px 12px;
+  border-top: 0;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  gap: 10px;
+}
+
+.app-stage .menu-bf-text .eyebrow {
+  font-size: 6.6px;
+  letter-spacing: 0.2em;
+  color: rgba(242, 200, 121, 0.8);
+}
+
+.app-stage .menu-bf-text strong {
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  color: var(--text);
+  margin: 2px 0 3px;
+}
+
+.app-stage .menu-bf-meta {
+  gap: 6px;
+  font-size: 8.8px;
+  color: rgba(190, 204, 224, 0.8);
+}
+
+.app-stage .menu-bf-best {
+  font-size: 8.8px;
+  color: rgba(190, 204, 224, 0.8);
+  gap: 3px;
+}
+
+.app-stage .menu-footer {
+  bottom: 10px;
+  gap: 6px;
+  font-size: 7.2px;
+  letter-spacing: 0.08em;
+  color: rgba(176, 190, 214, 0.42);
+}
+
+/* ------------------------------------------------------------ sub screens */
+
+.app-stage .sub-scroll {
+  padding: 0 4.5cqw 34px;
+}
+
+.app-stage .screen-head {
+  gap: 9px;
+  padding: 12px 0 12px;
+  margin-bottom: 8px;
+  border-bottom: 0;
+  background: linear-gradient(180deg, rgba(5, 9, 20, 0.95) 0%, rgba(5, 9, 20, 0.82) 62%, rgba(5, 9, 20, 0) 100%);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.app-stage .screen-head-title {
+  min-width: 0;
+}
+
+.app-stage .screen-head .eyebrow {
+  font-size: 6.6px;
+  letter-spacing: 0.2em;
+  color: rgba(242, 200, 121, 0.82);
+}
+
+.app-stage .screen-head-title h1 {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  margin-top: 3px;
+  line-height: 1.08;
+  background: linear-gradient(180deg, #fffaf0 0%, #ffe9b8 46%, #dfaa55 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 6px 18px rgba(242, 190, 90, 0.28));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-stage .btn.btn-back {
+  padding: 6px 11px 6px 8px;
+  gap: 4px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03));
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.app-stage .btn.btn-back:hover {
+  border-color: rgba(242, 200, 121, 0.5);
+  color: var(--gold-2);
+}
+
+.app-stage .shard-balance.compact {
+  padding: 5px 9px 5px 7px;
+  font-size: 10px;
+}
+
+.app-stage .screen-lede {
+  margin-bottom: 13px;
+  font-size: 10.6px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.app-stage .difficulty-pips {
+  gap: 3px;
+}
+
+.app-stage .difficulty-pips span {
+  width: 5px;
+  height: 5px;
+  border-color: rgba(242, 200, 121, 0.45);
+}
+
+.app-stage .difficulty-pips span.on {
+  background: var(--gold);
+  border-color: var(--gold-2);
+  box-shadow: 0 0 8px rgba(242, 200, 121, 0.65);
+}
+
+/* -------------------------------------------------------------------- maps */
+
+.app-stage .maps-grid {
+  gap: 13px;
+}
+
+.app-stage .map-card {
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: linear-gradient(175deg, rgba(18, 30, 54, 0.9), rgba(7, 12, 24, 0.96));
+  box-shadow: 0 22px 50px -22px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  animation: rlRise 0.45s var(--ease-pop) both;
+  will-change: transform;
+}
+
+.app-stage .map-card:nth-child(2) {
+  animation-delay: 0.06s;
+}
+
+.app-stage .map-card:nth-child(3) {
+  animation-delay: 0.12s;
+}
+
+.app-stage .map-card:nth-child(4) {
+  animation-delay: 0.18s;
+}
+
+.app-stage .map-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(242, 200, 121, 0.42);
+  box-shadow: 0 28px 54px -22px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.app-stage .map-card.selected {
+  border-color: rgba(242, 200, 121, 0.82);
+  box-shadow:
+    0 0 0 1px rgba(242, 200, 121, 0.55),
+    0 0 0 5px rgba(242, 200, 121, 0.12),
+    0 0 36px -6px rgba(242, 200, 121, 0.4),
+    0 26px 54px -22px rgba(0, 0, 0, 0.95);
+}
+
+.app-stage .map-art {
+  height: 120px;
+  border-bottom: 0;
+  background: #0a1222;
+}
+
+.app-stage .map-art::after {
+  background: linear-gradient(180deg, rgba(4, 8, 16, 0) 46%, rgba(5, 9, 20, 0.45) 72%, rgba(7, 12, 24, 0.96) 100%);
+}
+
+.app-stage .map-art-badge {
+  left: 10px;
+  bottom: 8px;
+  gap: 4px;
+  padding: 4px 9px;
+  font-size: 8.3px;
+  letter-spacing: 0.04em;
+  color: #f4eee0;
+  background: rgba(5, 10, 20, 0.74);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.app-stage .map-art-badge svg {
+  color: var(--jade);
+}
+
+.app-stage .map-copy {
+  padding: 10px 13px 9px;
+}
+
+.app-stage .map-title-row {
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.app-stage .map-title-row h2 {
+  font-size: 16.5px;
+  font-weight: 700;
+  letter-spacing: 0.045em;
+  color: var(--text);
+}
+
+.app-stage .map-copy p {
+  min-height: 0;
+  font-size: 10.2px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.app-stage .map-meta {
+  gap: 5px;
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 8.6px;
+  color: var(--muted);
+}
+
+.app-stage .map-meta > span:not(.stars) {
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  color: rgba(198, 212, 232, 0.86);
+  line-height: 1.25;
+}
+
+.app-stage .map-meta .stars {
+  margin-left: auto;
+}
+
+.app-stage .map-footer {
+  gap: 8px;
+  padding: 0 13px 12px;
+}
+
+.app-stage .map-diff-label {
+  font-size: 8.4px;
+  letter-spacing: 0.02em;
+  color: rgba(166, 182, 206, 0.78);
+}
+
+.app-stage .map-footer .btn.btn-small {
+  padding: 7px 13px;
+  font-size: 9.8px;
+  font-family: var(--sans);
+  letter-spacing: 0.03em;
+  text-transform: none;
+}
+
+/* -------------------------------------------------------------- collection */
+
+.app-stage .collection-grid {
+  gap: 10px;
+}
+
+.app-stage .collection-card {
+  gap: 10px;
+  padding: 9px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: linear-gradient(170deg, rgba(18, 30, 54, 0.9), rgba(7, 12, 24, 0.96));
+  box-shadow: 0 18px 40px -22px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  animation: rlRise 0.45s var(--ease-pop) both;
+}
+
+.app-stage .collection-card:nth-child(2) {
+  animation-delay: 0.05s;
+}
+
+.app-stage .collection-card:nth-child(3) {
+  animation-delay: 0.1s;
+}
+
+.app-stage .collection-card:nth-child(4) {
+  animation-delay: 0.15s;
+}
+
+.app-stage .collection-art {
+  width: 80px;
+  height: 104px;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
+  background:
+    radial-gradient(ellipse at 50% 62%, rgba(242, 200, 121, 0.18), transparent 66%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(0, 0, 0, 0.22));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.app-stage .collection-tower {
+  width: 70px;
+  height: 84px;
+  filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.5));
+}
+
+.app-stage .collection-copy {
+  padding: 2px 2px 2px 0;
+}
+
+.app-stage .collection-copy .eyebrow {
+  font-size: 6.4px;
+  letter-spacing: 0.2em;
+  color: rgba(242, 200, 121, 0.8);
+}
+
+.app-stage .collection-card h2 {
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text);
+  margin: 2px 0 3px;
+}
+
+.app-stage .collection-blurb {
+  min-height: 0;
+  font-size: 9.6px;
+  line-height: 1.48;
+  color: var(--muted);
+}
+
+.app-stage .collection-cost {
+  margin: 7px 0 7px;
+  gap: 4px;
+  font-size: 9.8px;
+  color: var(--gold);
+}
+
+.app-stage .collection-unlocked {
+  font-size: 8.2px;
+  letter-spacing: 0.03em;
+  color: var(--jade);
+}
+
+.app-stage .branch-list {
+  gap: 5px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.app-stage .branch-row strong {
+  font-size: 9.8px;
+  font-weight: 600;
+  color: #f0e6d2;
+}
+
+.app-stage .branch-row em {
+  font-size: 8.4px;
+  color: rgba(166, 182, 206, 0.7);
+}
+
+.app-stage .branch-tier-dots span {
+  width: 9px;
+  height: 3px;
+  border-radius: 99px;
+  background: rgba(242, 200, 121, 0.28);
+}
+
+.app-stage .collection-synergy {
+  gap: 4px;
+  margin-top: 7px;
+  font-size: 8.8px;
+  line-height: 1.45;
+  color: rgba(147, 236, 255, 0.7);
+}
+
+.app-stage .collection-synergy svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--jade);
+}
+
+.app-stage .attunements {
+  margin-top: 24px;
+}
+
+.app-stage .section-heading {
+  align-items: flex-end;
+  gap: 10px;
+  margin-bottom: 11px;
+}
+
+.app-stage .section-heading .eyebrow {
+  font-size: 6.4px;
+  letter-spacing: 0.2em;
+  color: rgba(95, 224, 192, 0.85);
+}
+
+.app-stage .section-heading h2 {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--text);
+  margin-top: 2px;
+}
+
+.app-stage .section-heading p {
+  max-width: 140px;
+  font-size: 8.4px;
+  line-height: 1.4;
+  color: rgba(166, 182, 206, 0.72);
+}
+
+.app-stage .attunement-grid {
+  gap: 9px;
+}
+
+.app-stage .attunement-card {
+  padding: 10px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: linear-gradient(170deg, rgba(18, 30, 54, 0.9), rgba(7, 12, 24, 0.96));
+  box-shadow: 0 14px 34px -20px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  animation: rlRise 0.45s var(--ease-pop) both;
+}
+
+.app-stage .attunement-card.owned {
+  border-color: rgba(95, 224, 192, 0.42);
+  background:
+    radial-gradient(100% 70% at 0% 0%, rgba(95, 224, 192, 0.14), rgba(95, 224, 192, 0) 60%),
+    linear-gradient(170deg, rgba(16, 34, 50, 0.92), rgba(7, 14, 24, 0.97));
+  box-shadow: 0 14px 34px -20px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 0 24px -10px rgba(95, 224, 192, 0.5);
+}
+
+.app-stage .attunement-head {
+  margin-bottom: 7px;
+}
+
+.app-stage .attunement-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  color: var(--gold-2);
+  background: radial-gradient(circle at 30% 18%, rgba(242, 200, 121, 0.3), rgba(242, 200, 121, 0.06) 70%);
+  border: 1px solid rgba(242, 200, 121, 0.3);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 6px 14px -8px rgba(0, 0, 0, 0.8);
+}
+
+.app-stage .attunement-card.owned .attunement-icon {
+  color: #b9ffe9;
+  background: radial-gradient(circle at 30% 18%, rgba(95, 224, 192, 0.34), rgba(95, 224, 192, 0.08) 70%);
+  border-color: rgba(95, 224, 192, 0.38);
+}
+
+.app-stage .attunement-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.app-stage .owned-tag {
+  gap: 3px;
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--jade);
+}
+
+.app-stage .attunement-card .btn.btn-small {
+  gap: 4px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  border-color: rgba(242, 200, 121, 0.36);
+  background: linear-gradient(180deg, rgba(242, 200, 121, 0.18), rgba(242, 200, 121, 0.05));
+  color: var(--gold-2);
+  font-family: var(--sans);
+  font-size: 9.2px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.app-stage .attunement-card .btn.btn-small svg {
+  color: var(--cyan);
+}
+
+.app-stage .attunement-card h3 {
+  font-size: 11.6px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text);
+  margin-bottom: 2px;
+  line-height: 1.25;
+}
+
+.app-stage .attunement-card p {
+  font-size: 9.2px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.app-stage .attunement-locked {
+  margin-top: 6px;
+  font-size: 8.2px;
+  color: rgba(255, 150, 130, 0.8);
+}
+
+/* ---------------------------------------------------------------- settings */
+
+.app-stage .settings-layout {
+  gap: 11px;
+}
+
+.app-stage .settings-card {
+  position: relative;
+  padding: 13px;
+  gap: 9px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: linear-gradient(170deg, rgba(18, 30, 54, 0.9), rgba(7, 12, 24, 0.96));
+  box-shadow: 0 18px 40px -22px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.app-stage .settings-card.ornate::before {
+  inset: 5px;
+  border-radius: 13px;
+  border-color: rgba(255, 255, 255, 0.05);
+}
+
+.app-stage .settings-title {
+  gap: 7px;
+  margin-bottom: 2px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--gold-2);
+}
+
+.app-stage .settings-title svg {
+  width: 15px;
+  height: 15px;
+  color: var(--gold);
+}
+
+.app-stage .settings-card .volume-row {
+  gap: 7px;
+  font-size: 9.8px;
+  color: rgba(206, 218, 236, 0.86);
+}
+
+.app-stage .settings-card .volume-row > span {
+  min-width: 74px;
+  gap: 5px;
+}
+
+.app-stage .volume-row input[type='range'] {
+  accent-color: var(--gold);
+  height: 18px;
+}
+
+.app-stage .volume-row em {
+  width: 34px;
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold);
+}
+
+.app-stage .settings-card .btn.btn-small {
+  align-self: flex-start;
+  padding: 6px 11px;
+  border-radius: 10px;
+  font-family: var(--sans);
+  font-size: 9.6px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.app-stage .settings-note {
+  font-size: 8.8px;
+  line-height: 1.5;
+  color: rgba(166, 182, 206, 0.8);
+}
+
+.app-stage .settings-row {
+  padding: 7px 9px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 9.8px;
+  color: rgba(222, 228, 240, 0.9);
+}
+
+.app-stage .help-list {
+  gap: 7px;
+  font-size: 9.4px;
+  line-height: 1.5;
+  color: rgba(186, 200, 222, 0.86);
+}
+
+.app-stage .help-list li::before {
+  content: '\25C6';
+  margin-right: 6px;
+  font-size: 5.5px;
+  vertical-align: 1.5px;
+  color: var(--gold);
+}
+
+.app-stage .help-list strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.app-stage .help-keys {
+  margin-top: 2px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 8.2px;
+  line-height: 1.65;
+  letter-spacing: 0.02em;
+  color: rgba(242, 200, 121, 0.62);
+}
+
+.app-stage .career-grid {
+  gap: 7px;
+  margin: 2px 0 6px;
+}
+
+.app-stage .career-grid div {
+  padding: 9px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+.app-stage .career-grid strong {
+  font-size: 19px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold-2);
+  text-shadow: 0 0 18px rgba(242, 200, 121, 0.3);
+  line-height: 1.15;
+}
+
+.app-stage .career-grid span {
+  display: block;
+  margin-top: 2px;
+  font-size: 8.2px;
+  letter-spacing: 0.02em;
+  color: rgba(166, 182, 206, 0.8);
+}
+
+.app-stage .settings-danger {
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.app-stage .settings-danger strong {
+  font-size: 10px;
+  font-weight: 600;
+  color: #ffb9ac;
+}
+
+.app-stage .settings-danger p {
+  max-width: 190px;
+  font-size: 8.4px;
+  line-height: 1.45;
+  color: rgba(166, 182, 206, 0.75);
+}
+
+.app-stage .settings-danger .btn.btn-danger {
+  padding: 6px 12px;
+  border-radius: 10px;
+  font-family: var(--sans);
+  font-size: 9.4px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: none;
+  color: #ffc9bd;
+  border-color: rgba(255, 129, 114, 0.45);
+  background: linear-gradient(180deg, rgba(255, 110, 96, 0.24), rgba(120, 30, 24, 0.34));
+}
+
+.app-stage .settings-footnote {
+  margin-top: 16px;
+  font-size: 8.4px;
+  letter-spacing: 0.02em;
+  color: rgba(166, 182, 206, 0.6);
+}
+
+/* -------------------------------------------------------------- how to play */
+
+.app-stage .howto {
+  gap: 14px;
+  font-size: 10.4px;
+  color: rgba(226, 232, 244, 0.88);
+}
+
+.app-stage .howto-intro p {
+  padding: 10px 12px;
+  font-size: 10.6px;
+  line-height: 1.6;
+  color: rgba(232, 236, 246, 0.86);
+  border-left: 2px solid var(--gold);
+  border-radius: 4px 14px 14px 4px;
+  background: linear-gradient(90deg, rgba(242, 200, 121, 0.13), rgba(242, 200, 121, 0.025));
+}
+
+.app-stage .howto-section h3 {
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--gold-2);
+}
+
+.app-stage .howto-num {
+  width: 20px;
+  height: 20px;
+  border: 1px solid rgba(242, 200, 121, 0.48);
+  background: linear-gradient(180deg, rgba(242, 200, 121, 0.18), rgba(242, 200, 121, 0.04));
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--gold-2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.app-stage .howto-steps {
+  gap: 6px;
+}
+
+.app-stage .howto-step {
+  gap: 9px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.018));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.app-stage .howto-step-num {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: rgba(242, 200, 121, 0.72);
+  line-height: 1.35;
+}
+
+.app-stage .howto-step strong {
+  font-size: 10.6px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.app-stage .howto-step p {
+  margin-top: 2px;
+  font-size: 9.5px;
+  line-height: 1.52;
+  color: rgba(180, 196, 220, 0.86);
+}
+
+.app-stage .howto-controls {
+  gap: 8px;
+}
+
+.app-stage .howto-control-col {
+  padding: 9px 11px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.app-stage .howto-control-col .eyebrow {
+  font-size: 6.4px;
+  letter-spacing: 0.2em;
+  color: rgba(95, 224, 192, 0.85);
+}
+
+.app-stage .howto-control-col dl {
+  margin-top: 6px;
+  gap: 4px;
+}
+
+.app-stage .howto-control-col dl > div {
+  padding-bottom: 4px;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.07);
+}
+
+.app-stage .howto-control-col dt {
+  font-size: 9.4px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--gold);
+}
+
+.app-stage .howto-control-col dd {
+  font-size: 9.2px;
+  color: rgba(180, 196, 220, 0.82);
+}
+
+.app-stage .howto-roster {
+  gap: 0;
+}
+
+.app-stage .howto-roster-row {
+  gap: 9px;
+  padding: 8px 0;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.07);
+}
+
+.app-stage .howto-roster-swatch {
+  width: 3px;
+  border-radius: 99px;
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.2);
+}
+
+.app-stage .howto-roster-row strong {
+  gap: 6px;
+  font-size: 10.6px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.app-stage .howto-roster-row strong em {
+  font-size: 7.8px;
+  letter-spacing: 0.14em;
+  color: rgba(166, 182, 206, 0.65);
+}
+
+.app-stage .howto-roster-row.boss strong {
+  color: #ffc9d6;
+}
+
+.app-stage .howto-cost {
+  gap: 3px;
+  font-size: 8.4px;
+  font-weight: 600;
+  color: var(--gold);
+}
+
+.app-stage .howto-roster-row p {
+  margin-top: 2px;
+  font-size: 9.4px;
+  line-height: 1.48;
+  color: rgba(180, 196, 220, 0.82);
+}
+
+.app-stage .howto-tips {
+  gap: 6px;
+  padding-left: 15px;
+  font-size: 9.5px;
+  line-height: 1.52;
+  color: rgba(190, 204, 224, 0.86);
+}
+
+.app-stage .howto-tips li::marker {
+  color: var(--gold);
+}
+
+/* ----------------------------------------------------------------- overlays */
+
+.app-stage .overlay {
+  padding: 12px;
+  background:
+    radial-gradient(ellipse at 50% 40%, rgba(10, 18, 38, 0.72) 0%, rgba(3, 6, 14, 0.92) 100%);
+  backdrop-filter: blur(9px) saturate(1.1);
+  -webkit-backdrop-filter: blur(9px) saturate(1.1);
+}
+
+.app-stage .overlay .btn {
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  padding: 11px 14px;
+  border-radius: 13px;
+}
+
+.app-stage .overlay .btn.btn-primary {
+  font-weight: 700;
+  font-size: 11.6px;
+}
+
+.app-stage .overlay-title {
+  font-size: 29px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1.08;
+  margin: 3px 0 6px;
+  color: var(--gold-2);
+  text-shadow: 0 6px 28px rgba(242, 190, 90, 0.32);
+}
+
+.app-stage .pause-panel,
+.app-stage .result-panel {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  padding: 22px 5cqw 18px;
+  border-radius: 22px;
+  border: 1px solid rgba(242, 200, 121, 0.26);
+  background:
+    radial-gradient(110% 60% at 50% 0%, rgba(255, 214, 140, 0.16) 0%, rgba(255, 214, 140, 0) 60%),
+    linear-gradient(170deg, rgba(20, 32, 58, 0.95) 0%, rgba(9, 15, 30, 0.97) 60%, rgba(6, 10, 22, 0.99) 100%);
+  box-shadow:
+    0 34px 90px -24px rgba(0, 0, 0, 0.95),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 -30px 60px -40px rgba(95, 224, 192, 0.22);
+  animation: rlRise 0.34s var(--ease-pop) both;
+}
+
+.app-stage .pause-panel::before,
+.app-stage .result-panel::before {
+  inset: 7px;
+  border-radius: 16px;
+  border: 1px solid rgba(242, 200, 121, 0.11);
+}
+
+.app-stage .pause-panel::after,
+.app-stage .result-panel::after {
+  width: 58%;
+  background: linear-gradient(90deg, transparent, rgba(255, 236, 190, 0.8), transparent);
+  box-shadow: 0 0 16px rgba(255, 226, 160, 0.5);
+}
+
+.app-stage .pause-panel .eyebrow {
+  font-size: 6.8px;
+  letter-spacing: 0.22em;
+  color: rgba(242, 200, 121, 0.82);
+}
+
+.app-stage .pause-panel .overlay-title {
+  font-size: 27px;
+  margin: 4px 0 2px;
+}
+
+.app-stage .pause-boons {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  margin: 10px 0 2px;
+}
+
+.app-stage .pause-boon-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+}
+
+.app-stage .pause-boon {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: rgba(255, 255, 255, 0.045);
+  font-size: 8.4px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #ede6d6;
+}
+
+.app-stage .pause-boon svg {
+  flex: 0 0 auto;
+  color: var(--rar);
+}
+
+.app-stage .pause-actions {
+  gap: 7px;
+  margin: 14px 0 14px;
+}
+
+.app-stage .pause-panel .settings-block {
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.app-stage .pause-panel .volume-row {
+  gap: 8px;
+  font-size: 9.6px;
+  color: rgba(206, 218, 236, 0.86);
+}
+
+.app-stage .pause-panel .volume-row > span {
+  min-width: 78px;
+  gap: 5px;
+}
+
+.app-stage .pause-panel .volume-row em {
+  width: 32px;
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold);
+}
+
+.app-stage .controls-hint {
+  margin-top: 12px;
+  font-size: 7.6px;
+  line-height: 1.6;
+  letter-spacing: 0.02em;
+  color: rgba(166, 182, 206, 0.62);
+}
+
+/* results */
+
+.app-stage .results-overlay {
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(20, 26, 52, 0.66) 0%, rgba(3, 6, 14, 0.93) 100%);
+}
+
+.app-stage .result-panel {
+  margin-top: 0;
+  padding: 18px 5cqw 18px;
+}
+
+.app-stage .result-panel.victory {
+  border-color: rgba(242, 200, 121, 0.44);
+  background:
+    radial-gradient(110% 58% at 50% 0%, rgba(255, 214, 140, 0.26) 0%, rgba(255, 214, 140, 0) 62%),
+    radial-gradient(80% 60% at 50% 100%, rgba(150, 110, 255, 0.16), rgba(150, 110, 255, 0) 70%),
+    linear-gradient(170deg, rgba(26, 34, 62, 0.96) 0%, rgba(10, 14, 32, 0.98) 100%);
+  box-shadow:
+    0 34px 90px -24px rgba(0, 0, 0, 0.95),
+    0 0 60px -16px rgba(242, 200, 121, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.app-stage .result-panel.defeat {
+  border-color: rgba(255, 129, 114, 0.4);
+  background:
+    radial-gradient(110% 58% at 50% 0%, rgba(255, 120, 96, 0.2) 0%, rgba(255, 120, 96, 0) 62%),
+    linear-gradient(170deg, rgba(40, 22, 30, 0.96) 0%, rgba(14, 9, 16, 0.99) 100%);
+  box-shadow:
+    0 34px 90px -24px rgba(0, 0, 0, 0.95),
+    0 0 50px -18px rgba(255, 110, 90, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.app-stage .result-ribbon {
+  position: relative;
+  top: auto;
+  left: auto;
+  transform: none;
+  width: 54px;
+  height: 54px;
+  margin: 0 auto 8px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 244, 214, 0.9);
+  color: #33200a;
+  background: linear-gradient(180deg, #fff0c4 0%, #f6c96c 48%, #d99a3d 100%);
+  box-shadow:
+    0 0 0 5px rgba(8, 12, 24, 0.85),
+    0 0 0 6px rgba(242, 200, 121, 0.35),
+    0 10px 30px -6px rgba(242, 180, 80, 0.7);
+}
+
+.app-stage .result-ribbon svg {
+  width: 25px;
+  height: 25px;
+}
+
+.app-stage .defeat .result-ribbon {
+  border-color: rgba(255, 214, 206, 0.75);
+  color: #3a1410;
+  background: linear-gradient(180deg, #ffd9cf 0%, #ff9a86 48%, #c9523f 100%);
+  box-shadow:
+    0 0 0 5px rgba(14, 9, 16, 0.85),
+    0 0 0 6px rgba(255, 129, 114, 0.35),
+    0 10px 30px -6px rgba(255, 110, 90, 0.6);
+}
+
+.app-stage .result-panel .eyebrow {
+  font-size: 6.8px;
+  letter-spacing: 0.22em;
+  color: rgba(242, 200, 121, 0.86);
+}
+
+.app-stage .result-panel.victory .overlay-title {
+  background: linear-gradient(180deg, #fffaf0 8%, #ffe7ae 40%, #e2ab52 78%, #ffe2a6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 2px 0 rgba(72, 38, 6, 0.6)) drop-shadow(0 10px 24px rgba(242, 190, 90, 0.38));
+}
+
+.app-stage .result-panel.defeat .overlay-title {
+  background: linear-gradient(180deg, #fff1ec 8%, #ffc0b2 42%, #e57562 80%, #ffd2c5 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 2px 0 rgba(60, 16, 10, 0.6)) drop-shadow(0 10px 24px rgba(255, 110, 90, 0.32));
+}
+
+.app-stage .result-sub {
+  max-width: 300px;
+  font-size: 9.8px;
+  line-height: 1.5;
+  color: rgba(190, 202, 224, 0.86);
+}
+
+.app-stage .result-stars {
+  gap: 8px;
+  margin: 12px 0 12px;
+}
+
+.app-stage .result-stars svg {
+  width: 30px;
+  height: 30px;
+}
+
+.app-stage .result-stars .star-on {
+  color: var(--gold-2);
+  filter: drop-shadow(0 0 10px rgba(242, 200, 121, 0.6));
+}
+
+.app-stage .result-stats {
+  gap: 8px;
+  padding: 12px 2px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.app-stage .result-row {
+  gap: 10px;
+  font-size: 9.8px;
+  color: rgba(182, 196, 220, 0.86);
+}
+
+.app-stage .result-row > span {
+  gap: 6px;
+}
+
+.app-stage .result-row svg {
+  width: 14px;
+  height: 14px;
+  color: rgba(242, 200, 121, 0.72);
+}
+
+.app-stage .result-row strong {
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.app-stage .shards-row strong {
+  color: var(--cyan);
+  text-shadow: 0 0 14px rgba(147, 236, 255, 0.35);
+}
+
+.app-stage .result-actions {
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 15px;
+}
+
+.app-stage .result-actions .btn {
+  width: 100%;
+}
+
+.app-stage .result-note {
+  margin-top: 10px;
+  font-size: 7.6px;
+  line-height: 1.55;
+  letter-spacing: 0.02em;
+  color: rgba(166, 182, 206, 0.6);
+}
+
+/* help sheet + toast (used inside battle overlays) */
+
+.app-stage .game-toast {
+  padding: 10px 13px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(44, 18, 26, 0.95), rgba(20, 9, 14, 0.97));
+  border: 1px solid rgba(255, 129, 114, 0.45);
+  color: #ffd9cf;
+  font-size: 9.6px;
+  line-height: 1.5;
+  box-shadow: 0 20px 50px -16px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.app-stage .hud-sheet {
+  background:
+    radial-gradient(90% 40% at 50% 0%, rgba(242, 200, 121, 0.1), rgba(242, 200, 121, 0) 60%),
+    linear-gradient(170deg, rgba(16, 26, 48, 0.995) 0%, rgba(6, 10, 22, 0.998) 100%);
+}
+
+.app-stage .hud-sheet-head {
+  padding: calc(14px + env(safe-area-inset-top)) 4.5cqw 11px;
+  border-bottom: 1px solid rgba(242, 200, 121, 0.18);
+  background: linear-gradient(180deg, rgba(8, 13, 26, 0.96), rgba(8, 13, 26, 0.82));
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.app-stage .hud-sheet-head .eyebrow {
+  font-size: 6.6px;
+  letter-spacing: 0.22em;
+  color: rgba(242, 200, 121, 0.82);
+}
+
+.app-stage .hud-sheet-head h2 {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  background: linear-gradient(180deg, #fffaf0 0%, #ffe9b8 46%, #dfaa55 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* --------------------------------------------------------------- responsive */
+
+@container (max-height: 760px) {
+  .app-stage .menu-panel {
+    padding-top: 4.6cqw;
+    padding-bottom: 3.8cqw;
+  }
+
+  .app-stage .game-title {
+    font-size: 13.6cqw;
+  }
+
+  .app-stage .btn-menu {
+    min-height: 42px;
+  }
+
+  .app-stage .menu-battlefield {
+    margin-top: 2.8cqw;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-stage .menu-backdrop canvas,
+  .app-stage .menu-panel,
+  .app-stage .map-card,
+  .app-stage .collection-card,
+  .app-stage .attunement-card,
+  .app-stage .pause-panel,
+  .app-stage .result-panel {
+    animation: none;
+  }
+
+  .app-stage .btn-menu,
+  .app-stage .btn-menu::after,
+  .app-stage .map-card {
+    transition: none;
+  }
+}
+
+/* Settings copy readability: body text stays in the sans face, not the all-caps display face. */
+.app-stage .settings-note,
+.app-stage .settings-row,
+.app-stage .settings-row span {
+  font-family: var(--sans);
+  text-transform: none;
+}

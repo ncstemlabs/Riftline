@@ -1,0 +1,271 @@
+/* =====================================================================
+   RIFTLINE — theme tokens and shared surfaces.
+   Loaded after styles.css and portrait.css; later layers build on it.
+   ===================================================================== */
+
+:root {
+  --serif: 'Cinzel', 'Trajan Pro', Georgia, serif;
+  --sans: 'Rubik', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --ink: #04070e;
+  --panel: #0c1626;
+  --text: #f6f0e3;
+  --muted: #9eb0c8;
+
+  --gold: #f2c879;
+  --gold-2: #ffe9b5;
+  --gold-deep: #a9772c;
+  --green: #96e58c;
+  --jade: #5fe0c0;
+  --red: #ff8172;
+  --cyan: #93ecff;
+  --violet: #bfa0ff;
+  --line: rgba(242, 200, 121, 0.24);
+
+  --glass-1: rgba(15, 25, 44, 0.8);
+  --glass-2: rgba(7, 13, 25, 0.93);
+  --stroke-1: rgba(255, 255, 255, 0.1);
+  --stroke-gold: rgba(242, 200, 121, 0.36);
+  --shadow-1: 0 12px 34px -14px rgba(0, 0, 0, 0.85);
+  --shadow-2: 0 28px 76px -22px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --radius-m: 12px;
+  --radius-l: 20px;
+  --ease-pop: cubic-bezier(0.2, 1.35, 0.4, 1);
+
+  --c-common: #b7c5d9;
+  --c-rare: #6fc8ff;
+  --c-epic: #ffb45e;
+}
+
+body {
+  background: var(--ink);
+  color: var(--text);
+}
+
+/* ------------------------------------------------------------ page shell */
+
+.app-shell {
+  background:
+    radial-gradient(1100px 720px at 50% -10%, rgba(60, 92, 170, 0.32), transparent 62%),
+    radial-gradient(900px 640px at 12% 104%, rgba(28, 132, 120, 0.24), transparent 60%),
+    radial-gradient(900px 640px at 90% 96%, rgba(150, 88, 40, 0.2), transparent 58%),
+    linear-gradient(180deg, #070c18 0%, #03060c 100%);
+}
+
+.stage-halo {
+  background: radial-gradient(circle, rgba(242, 200, 121, 0.16), rgba(86, 132, 255, 0.08) 42%, transparent 66%);
+  filter: blur(46px);
+}
+
+.app-shell::before {
+  background-image:
+    repeating-linear-gradient(45deg, rgba(242, 200, 121, 0.035) 0 1px, transparent 1px 26px),
+    repeating-linear-gradient(-45deg, rgba(120, 160, 255, 0.03) 0 1px, transparent 1px 26px);
+  opacity: 0.7;
+}
+
+.stage-rail {
+  color: rgba(242, 200, 121, 0.34);
+}
+
+.rail-word {
+  color: rgba(255, 233, 181, 0.24);
+  text-shadow: 0 0 24px rgba(242, 200, 121, 0.25);
+}
+
+.app-stage {
+  background: #050a14;
+  box-shadow:
+    0 50px 140px rgba(0, 0, 0, 0.8),
+    0 0 0 1px rgba(242, 200, 121, 0.22),
+    0 0 0 6px rgba(6, 10, 20, 0.6),
+    0 0 110px rgba(60, 110, 220, 0.14);
+}
+
+/* ------------------------------------------------------------ shared bits */
+
+.app-stage .panel {
+  background: linear-gradient(180deg, var(--glass-1), var(--glass-2));
+  border: 1px solid var(--stroke-1);
+  box-shadow: var(--shadow-1), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  backdrop-filter: blur(14px) saturate(1.25);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+}
+
+.app-stage .eyebrow {
+  color: var(--gold);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.app-stage .btn {
+  position: relative;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03));
+  color: var(--text);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 8px 18px -12px rgba(0, 0, 0, 0.9);
+  transition:
+    transform 0.14s var(--ease-pop),
+    box-shadow 0.18s ease,
+    border-color 0.18s ease,
+    background 0.18s ease,
+    filter 0.18s ease;
+}
+
+.app-stage .btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: rgba(255, 233, 181, 0.42);
+  filter: brightness(1.08);
+}
+
+.app-stage .btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.985);
+}
+
+.app-stage .btn:disabled {
+  opacity: 0.45;
+  filter: saturate(0.6);
+}
+
+.app-stage .btn.btn-primary {
+  color: #2b1a05;
+  border-color: rgba(255, 236, 186, 0.9);
+  background: linear-gradient(180deg, #ffe7a8 0%, #f3c165 46%, #d99a3d 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.75),
+    inset 0 -2px 0 rgba(120, 70, 10, 0.35),
+    0 12px 28px -12px rgba(242, 180, 80, 0.85),
+    0 0 0 1px rgba(120, 70, 10, 0.25);
+  text-shadow: 0 1px 0 rgba(255, 240, 200, 0.5);
+}
+
+.app-stage .btn.btn-primary::after {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  border-radius: inherit;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.5) 46%, transparent 62%);
+  background-size: 260% 100%;
+  background-position: 130% 0;
+  opacity: 0.75;
+  pointer-events: none;
+  animation: rlShimmer 4.6s ease-in-out infinite;
+}
+
+.app-stage .btn.btn-ghost {
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: none;
+}
+
+.app-stage .btn-sell {
+  color: #ffd9d2;
+  border-color: rgba(255, 129, 114, 0.35);
+  background: linear-gradient(180deg, rgba(255, 110, 96, 0.24), rgba(120, 30, 24, 0.34));
+}
+
+.app-stage .icon-btn {
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.03));
+  color: rgba(246, 240, 227, 0.86);
+  transition:
+    transform 0.12s var(--ease-pop),
+    border-color 0.16s ease,
+    color 0.16s ease,
+    background 0.16s ease;
+}
+
+.app-stage .icon-btn:hover {
+  border-color: var(--stroke-gold);
+  color: var(--gold-2);
+  transform: translateY(-1px);
+}
+
+.app-stage .icon-btn:active {
+  transform: scale(0.94);
+}
+
+.app-stage ::selection {
+  background: rgba(242, 200, 121, 0.35);
+}
+
+.app-stage * {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(242, 200, 121, 0.35) transparent;
+}
+
+.app-stage ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.app-stage ::-webkit-scrollbar-thumb {
+  background: rgba(242, 200, 121, 0.32);
+  border-radius: 99px;
+}
+
+/* --------------------------------------------------------- rarity colours */
+
+.rarity-common {
+  --rar: var(--c-common);
+}
+
+.rarity-rare {
+  --rar: var(--c-rare);
+}
+
+.rarity-epic {
+  --rar: var(--c-epic);
+}
+
+/* ------------------------------------------------------------- animations */
+
+@keyframes rlShimmer {
+  0%,
+  55% {
+    background-position: 130% 0;
+  }
+  100% {
+    background-position: -60% 0;
+  }
+}
+
+@keyframes rlRise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes rlBreathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(242, 200, 121, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgba(242, 200, 121, 0);
+  }
+}
+
+@keyframes rlFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-stage .btn.btn-primary::after {
+    animation: none;
+  }
+}

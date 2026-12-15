@@ -1,4 +1,5 @@
 // Four hand-authored battlefields. Layouts, palettes and decor differ per map.
+// The playfield is 25x25 tiles: roughly twice the ground of the original boards.
 
 import {
   GAME,
@@ -22,60 +23,107 @@ import {
   type Vec,
 } from './geom';
 
-const BOUNDS = { x0: 0.7, y0: 0.7, x1: 17.3, y1: 17.3 };
+/** Outer edge of the island. Everything else is derived from this. */
+const BOUNDS = { x0: 0.7, y0: 0.7, x1: 25.3, y1: 25.3 };
+
+/** Rectangle pads must stay inside (one tile of shoreline margin). */
+const PAD_RECT = {
+  x0: BOUNDS.x0 + 1.15,
+  y0: BOUNDS.y0 + 1.15,
+  x1: BOUNDS.x1 - 1.15,
+  y1: BOUNDS.y1 - 1.15,
+};
+
+/** Rectangle decorations must stay inside. */
+const DECOR_RECT = {
+  x0: BOUNDS.x0 + 0.65,
+  y0: BOUNDS.y0 + 0.65,
+  x1: BOUNDS.x1 - 0.65,
+  y1: BOUNDS.y1 - 0.65,
+};
+
+const PAD_TARGET = 30;
+const PAD_CAP = 34;
+const PAD_MIN_SPACING = 2.5;
+const DECOR_TARGET = 172;
 
 const FOREST_STREAM: StreamDef = {
   points: [
-    { x: 0.5, y: 0.6 },
-    { x: 1.7, y: 4.4 },
-    { x: 0.9, y: 8.6 },
-    { x: 1.9, y: 12.6 },
-    { x: 0.7, y: 17.4 },
+    { x: 25.6, y: 0.4 },
+    { x: 23.9, y: 4.2 },
+    { x: 24.9, y: 8.4 },
+    { x: 23.5, y: 12.6 },
+    { x: 24.9, y: 16.8 },
+    { x: 23.4, y: 21.0 },
+    { x: 25.2, y: 25.6 },
   ],
-  width: 0.8,
+  width: 0.85,
+  kind: 'water',
+};
+
+const AUTUMN_STREAM: StreamDef = {
+  points: [
+    { x: 0.4, y: 18.2 },
+    { x: 2.7, y: 21.0 },
+    { x: 2.0, y: 25.2 },
+  ],
+  width: 0.62,
   kind: 'water',
 };
 
 const FROST_STREAM: StreamDef = {
   points: [
-    { x: 0.8, y: 13.2 },
-    { x: 2.8, y: 15.1 },
-    { x: 2.2, y: 17.4 },
+    { x: 0.6, y: 18.6 },
+    { x: 2.7, y: 21.4 },
+    { x: 1.9, y: 25.4 },
   ],
   width: 0.6,
   kind: 'ice',
 };
 
+const FROST_STREAM_HIGH: StreamDef = {
+  points: [
+    { x: 22.4, y: 0.4 },
+    { x: 23.6, y: 3.0 },
+    { x: 22.8, y: 5.6 },
+  ],
+  width: 0.55,
+  kind: 'ice',
+};
+
 const EMBER_STREAM: StreamDef = {
   points: [
-    { x: 1.0, y: 6.2 },
-    { x: 2.4, y: 9.4 },
-    { x: 1.7, y: 12.2 },
-    { x: 0.8, y: 14.4 },
+          { x: 0.4, y: 8.0 },
+      { x: 1.6, y: 10.8 },
+      { x: 1.2, y: 14.4 },
+      { x: 0.7, y: 17.4 },
   ],
-  width: 0.62,
+  width: 0.7,
   kind: 'lava',
 };
+
+// Palettes: the road must stay clearly lighter and warmer than the ground,
+// with a dark rim, so the route reads at a glance even when zoomed out.
 
 const FOREST_PALETTE: Record<string, string> = {
   skyTop: '#071411',
   skyBottom: '#143126',
   bgGlow: '#2f6b45',
-  grassA: '#6f9f3e',
-  grassB: '#628f36',
-  grassC: '#7cae49',
-  grassSpeck: '#8fc45a',
-  grassEdge: '#4b7229',
-  pathFill: '#c3a173',
-  pathFill2: '#b58f61',
-  pathEdge: '#7d5c3a',
-  pathLight: '#ddc398',
-  pathPebble: '#9b7b52',
-  pathMark: '#d9bb8d',
-  cliffTop: '#5d7a3a',
+  grassA: '#5f8c35',
+  grassB: '#547d2e',
+  grassC: '#6b9a3c',
+  grassSpeck: '#84b850',
+  grassEdge: '#3f6120',
+  pathFill: '#d7b487',
+  pathFill2: '#caa576',
+  pathEdge: '#6a4a2b',
+  pathLight: '#eddaae',
+  pathPebble: '#a98b60',
+  pathMark: '#e7cfa6',
+  cliffTop: '#51702f',
   cliffMid: '#6b5535',
-  cliffBottom: '#3d3122',
-  cliffDeep: '#241d15',
+  cliffBottom: '#3b2f21',
+  cliffDeep: '#221b14',
   stoneA: '#a7a89a',
   stoneB: '#7f8275',
   stoneRim: '#5c6156',
@@ -85,9 +133,9 @@ const FOREST_PALETTE: Record<string, string> = {
   waterLight: '#8fd6df',
   foam: '#d9f7f5',
   trunk: '#6b4a2d',
-  leafA: '#3f7a2e',
-  leafB: '#5b9c3a',
-  leafC: '#2d5d24',
+  leafA: '#35702a',
+  leafB: '#4f9236',
+  leafC: '#255221',
   leafGlow: '#8cc95a',
   rockA: '#7f7c6c',
   rockB: '#5f5f52',
@@ -99,17 +147,17 @@ const AUTUMN_PALETTE: Record<string, string> = {
   skyTop: '#1a0f0a',
   skyBottom: '#3a2415',
   bgGlow: '#7a4a24',
-  grassA: '#b0873f',
-  grassB: '#9c7434',
-  grassC: '#c29a4c',
-  grassSpeck: '#d4ad60',
-  grassEdge: '#7c5827',
-  pathFill: '#c2b6a0',
-  pathFill2: '#ad9f88',
-  pathEdge: '#6f6252',
-  pathLight: '#ded3bd',
-  pathPebble: '#8a7d68',
-  pathMark: '#c9bda6',
+  grassA: '#9c7635',
+  grassB: '#8a652b',
+  grassC: '#b0893f',
+  grassSpeck: '#c9a355',
+  grassEdge: '#68481f',
+  pathFill: '#ddd2bd',
+  pathFill2: '#cbbda6',
+  pathEdge: '#544738',
+  pathLight: '#f3ebda',
+  pathPebble: '#a5977f',
+  pathMark: '#e8dfcc',
   cliffTop: '#8a6434',
   cliffMid: '#71512c',
   cliffBottom: '#3f2b17',
@@ -137,17 +185,17 @@ const FROST_PALETTE: Record<string, string> = {
   skyTop: '#08131e',
   skyBottom: '#122a3a',
   bgGlow: '#3b6f8a',
-  grassA: '#dbe8f2',
-  grassB: '#cbdaE8',
-  grassC: '#eaf3fa',
+  grassA: '#c2d5e4',
+  grassB: '#b2c8da',
+  grassC: '#d3e2ef',
   grassSpeck: '#ffffff',
-  grassEdge: '#a9c0d4',
-  pathFill: '#c4dcea',
-  pathFill2: '#aecad9',
-  pathEdge: '#7e9aab',
-  pathLight: '#eaf7ff',
-  pathPebble: '#9bb4c2',
-  pathMark: '#cfe3ee',
+  grassEdge: '#8ca7bd',
+  pathFill: '#f0f8ff',
+  pathFill2: '#dfeefa',
+  pathEdge: '#6c889c',
+  pathLight: '#ffffff',
+  pathPebble: '#b6cbd9',
+  pathMark: '#f7fcff',
   cliffTop: '#c3d6e4',
   cliffMid: '#6d8798',
   cliffBottom: '#354a5c',
@@ -175,17 +223,17 @@ const EMBER_PALETTE: Record<string, string> = {
   skyTop: '#0d0708',
   skyBottom: '#2a1412',
   bgGlow: '#84341a',
-  grassA: '#5a423a',
-  grassB: '#4c3730',
-  grassC: '#674b40',
-  grassSpeck: '#7c5a4a',
-  grassEdge: '#382621',
-  pathFill: '#7d6353',
-  pathFill2: '#6b5346',
-  pathEdge: '#3a2a24',
-  pathLight: '#94796a',
-  pathPebble: '#4f3a31',
-  pathMark: '#a08574',
+  grassA: '#4c3730',
+  grassB: '#3f2c26',
+  grassC: '#5a423a',
+  grassSpeck: '#6e4f43',
+  grassEdge: '#2c1e1a',
+  pathFill: '#9a7d68',
+  pathFill2: '#856a58',
+  pathEdge: '#231714',
+  pathLight: '#bda08a',
+  pathPebble: '#6b5145',
+  pathMark: '#c9ab93',
   cliffTop: '#4a3832',
   cliffMid: '#3a2a26',
   cliffBottom: '#231816',
@@ -298,28 +346,46 @@ const MAP_SEEDS: MapSeed[] = [
     id: 'enchanted-forest',
     name: 'Enchanted Forest',
     biome: 'Verdant woodland',
-    blurb: 'Old roots and older magic. The first rift split open beneath the mossy eaves.',
+    blurb: 'Old roots and older magic. The rift split open beneath the mossy eaves and the wood leaned in to watch.',
     difficulty: 1,
-    hpMod: 1,
+    hpMod: 1.2,
     rewardMod: 1,
     path: [
-      { x: 0.2, y: 4.2 },
-      { x: 4.6, y: 4.2 },
-      { x: 7.0, y: 7.0 },
-      { x: 3.4, y: 9.4 },
-      { x: 4.4, y: 13.0 },
-      { x: 8.6, y: 13.7 },
-      { x: 12.6, y: 10.8 },
-      { x: 14.8, y: 6.6 },
-      { x: 17.0, y: 9.6 },
-      { x: 14.2, y: 13.9 },
-      { x: 15.2, y: 16.6 },
-      { x: 11.4, y: 16.2 },
-      { x: 9.0, y: 16.5 },
+      { x: 0.2, y: 3.4 },
+      { x: 3.2, y: 3.6 },
+      { x: 6.2, y: 3.5 },
+      { x: 9.6, y: 3.8 },
+      { x: 11.2, y: 5.2 },
+      { x: 10.2, y: 6.6 },
+      { x: 7.0, y: 6.4 },
+      { x: 4.0, y: 6.8 },
+      { x: 2.6, y: 8.4 },
+      { x: 3.4, y: 9.8 },
+      { x: 6.4, y: 9.4 },
+      { x: 9.8, y: 9.4 },
+      { x: 12.2, y: 8.8 },
+      { x: 14.6, y: 8.0 },
+      { x: 17.2, y: 8.2 },
+      { x: 19.6, y: 9.0 },
+      { x: 21.0, y: 10.6 },
+      { x: 19.8, y: 12.2 },
+      { x: 17.2, y: 11.4 },
+      { x: 14.4, y: 11.2 },
+      { x: 12.0, y: 12.2 },
+      { x: 10.0, y: 14.4 },
+      { x: 7.6, y: 16.4 },
+      { x: 5.6, y: 18.8 },
+      { x: 6.0, y: 21.2 },
+      { x: 8.6, y: 22.2 },
+      { x: 11.4, y: 21.6 },
+      { x: 14.0, y: 20.8 },
+      { x: 16.8, y: 21.6 },
+      { x: 19.4, y: 21.2 },
+      { x: 21.0, y: 19.8 },
     ],
-    core: { x: 9.0, y: 16.5 },
+    core: { x: 21.0, y: 19.8 },
     streams: [FOREST_STREAM],
-    ponds: [],
+    ponds: [{ x: 22.2, y: 4.4, r: 1.3, kind: 'water' }],
     palette: FOREST_PALETTE,
     ambient: 'pollen',
     flavor: { sprinter: 1, armor: 1, support: 1 },
@@ -328,27 +394,46 @@ const MAP_SEEDS: MapSeed[] = [
     id: 'autumn-valley',
     name: 'Autumn Valley',
     biome: 'Amber hills',
-    blurb: 'A long, winding trade road through golden groves. Fast shades love the open lanes.',
+    blurb: 'Terraced fields and a long trade road through golden groves. Fast shades love the open lanes.',
     difficulty: 2,
-    hpMod: 1.06,
+    hpMod: 1.34,
     rewardMod: 1.04,
     path: [
-      { x: 0.3, y: 3.0 },
-      { x: 6.0, y: 3.0 },
-      { x: 9.6, y: 5.0 },
-      { x: 12.4, y: 3.4 },
-      { x: 15.6, y: 5.4 },
-      { x: 14.0, y: 8.6 },
-      { x: 9.0, y: 8.2 },
-      { x: 5.2, y: 9.8 },
-      { x: 3.4, y: 13.4 },
-      { x: 7.6, y: 15.2 },
-      { x: 12.0, y: 14.4 },
-      { x: 15.0, y: 16.0 },
+      { x: 2.0, y: 0.4 },
+      { x: 2.2, y: 2.8 },
+      { x: 4.4, y: 4.0 },
+      { x: 7.4, y: 3.4 },
+      { x: 10.2, y: 4.4 },
+      { x: 12.4, y: 3.6 },
+      { x: 14.6, y: 4.6 },
+      { x: 15.2, y: 7.2 },
+      { x: 13.0, y: 8.2 },
+      { x: 10.0, y: 7.4 },
+      { x: 7.4, y: 7.6 },
+      { x: 5.2, y: 10.0 },
+      { x: 4.4, y: 12.8 },
+      { x: 6.8, y: 14.2 },
+      { x: 9.8, y: 13.4 },
+      { x: 12.4, y: 14.4 },
+      { x: 15.0, y: 12.8 },
+      { x: 17.6, y: 12.2 },
+      { x: 20.2, y: 13.2 },
+      { x: 21.0, y: 15.6 },
+      { x: 19.4, y: 17.6 },
+      { x: 16.6, y: 18.0 },
+      { x: 13.8, y: 17.2 },
+      { x: 11.2, y: 18.4 },
+      { x: 11.6, y: 21.2 },
+      { x: 14.4, y: 22.4 },
+      { x: 17.8, y: 22.0 },
+      { x: 21.2, y: 22.4 },
     ],
-    core: { x: 15.0, y: 16.0 },
-    streams: [],
-    ponds: [{ x: 11.0, y: 12.2, r: 1.85, kind: 'water' }],
+    core: { x: 21.2, y: 22.4 },
+    streams: [AUTUMN_STREAM],
+    ponds: [
+      { x: 2.2, y: 7.2, r: 1.15, kind: 'water' },
+      { x: 22.8, y: 19.4, r: 1.0, kind: 'water' },
+    ],
     palette: AUTUMN_PALETTE,
     ambient: 'leaves',
     flavor: { sprinter: 1.3, armor: 0.9, support: 1 },
@@ -359,28 +444,43 @@ const MAP_SEEDS: MapSeed[] = [
     biome: 'Frozen summit',
     blurb: 'Switchbacks carved into blue ice. The cold crawls into armour and slows the brave.',
     difficulty: 3,
-    hpMod: 1.12,
+    hpMod: 1.46,
     rewardMod: 1.1,
     path: [
-      { x: 0.4, y: 2.2 },
-      { x: 14.0, y: 2.4 },
-      { x: 15.6, y: 5.2 },
-      { x: 12.8, y: 7.6 },
-      { x: 7.0, y: 6.6 },
-      { x: 3.0, y: 7.0 },
-      { x: 2.2, y: 10.6 },
-      { x: 6.2, y: 10.4 },
-      { x: 10.4, y: 9.4 },
-      { x: 14.6, y: 10.0 },
-      { x: 15.6, y: 12.8 },
-      { x: 11.6, y: 14.4 },
-      { x: 6.6, y: 14.0 },
-      { x: 5.6, y: 16.4 },
-      { x: 9.0, y: 17.0 },
+      { x: 0.4, y: 2.6 },
+      { x: 3.6, y: 2.8 },
+      { x: 7.0, y: 2.4 },
+      { x: 10.4, y: 3.0 },
+      { x: 14.0, y: 2.6 },
+      { x: 17.4, y: 3.6 },
+      { x: 18.6, y: 5.6 },
+      { x: 16.4, y: 6.8 },
+      { x: 13.2, y: 5.8 },
+      { x: 10.0, y: 5.6 },
+      { x: 6.8, y: 6.2 },
+      { x: 4.0, y: 8.2 },
+      { x: 2.8, y: 10.8 },
+      { x: 4.6, y: 12.8 },
+      { x: 7.8, y: 12.2 },
+      { x: 11.0, y: 12.8 },
+      { x: 14.2, y: 12.0 },
+      { x: 17.4, y: 12.8 },
+      { x: 20.2, y: 14.0 },
+      { x: 21.4, y: 16.6 },
+      { x: 19.8, y: 19.0 },
+      { x: 16.8, y: 19.6 },
+      { x: 13.8, y: 18.6 },
+      { x: 11.0, y: 19.6 },
+      { x: 10.4, y: 22.4 },
+      { x: 13.4, y: 23.4 },
+      { x: 17.0, y: 23.0 },
     ],
-    core: { x: 9.0, y: 17.0 },
-    streams: [FROST_STREAM],
-    ponds: [{ x: 8.8, y: 12.2, r: 1.35, kind: 'ice' }],
+    core: { x: 17.0, y: 23.0 },
+    streams: [FROST_STREAM, FROST_STREAM_HIGH],
+    ponds: [
+      { x: 12.6, y: 9.6, r: 1.15, kind: 'ice' },
+      { x: 6.0, y: 20.6, r: 1.0, kind: 'ice' },
+    ],
     palette: FROST_PALETTE,
     ambient: 'snow',
     flavor: { sprinter: 0.9, armor: 1.3, support: 1.1 },
@@ -391,25 +491,43 @@ const MAP_SEEDS: MapSeed[] = [
     biome: 'Ashen caldera',
     blurb: 'A cracked basalt maze above a sleeping furnace. Only the strongest wardens still walk here.',
     difficulty: 4,
-    hpMod: 1.2,
+    hpMod: 1.62,
     rewardMod: 1.16,
     path: [
-      { x: 17.2, y: 2.0 },
-      { x: 8.0, y: 2.4 },
-      { x: 5.0, y: 5.6 },
-      { x: 7.6, y: 8.8 },
-      { x: 13.0, y: 7.4 },
-      { x: 15.4, y: 10.4 },
-      { x: 10.6, y: 11.0 },
-      { x: 6.6, y: 12.4 },
-      { x: 4.4, y: 15.0 },
-      { x: 8.4, y: 16.4 },
-      { x: 12.6, y: 15.4 },
-      { x: 15.0, y: 16.4 },
+      { x: 24.8, y: 2.2 },
+      { x: 21.6, y: 2.4 },
+      { x: 18.8, y: 3.2 },
+      { x: 17.6, y: 5.6 },
+      { x: 19.4, y: 7.6 },
+      { x: 22.2, y: 7.8 },
+      { x: 23.6, y: 10.0 },
+      { x: 21.4, y: 11.0 },
+      { x: 18.8, y: 10.9 },
+      { x: 16.2, y: 11.2 },
+      { x: 13.6, y: 10.6 },
+      { x: 11.0, y: 11.2 },
+      { x: 8.4, y: 10.8 },
+      { x: 5.8, y: 10.4 },
+      { x: 4.2, y: 11.6 },
+      { x: 4.4, y: 13.4 },
+      { x: 6.4, y: 14.4 },
+      { x: 9.2, y: 13.8 },
+      { x: 11.6, y: 14.2 },
+      { x: 13.8, y: 15.2 },
+      { x: 14.6, y: 17.6 },
+      { x: 13.0, y: 19.6 },
+      { x: 10.4, y: 19.2 },
+      { x: 7.8, y: 20.0 },
+      { x: 5.4, y: 19.6 },
+      { x: 3.4, y: 21.0 },
+      { x: 3.0, y: 22.6 },
     ],
-    core: { x: 15.0, y: 16.4 },
+    core: { x: 3.0, y: 22.6 },
     streams: [EMBER_STREAM],
-    ponds: [{ x: 3.2, y: 9.8, r: 1.2, kind: 'lava' }],
+    ponds: [
+      { x: 3.4, y: 6.2, r: 1.15, kind: 'lava' },
+      { x: 22.6, y: 17.4, r: 1.1, kind: 'lava' },
+    ],
     palette: EMBER_PALETTE,
     ambient: 'ember',
     flavor: { sprinter: 1.15, armor: 1.15, support: 1.25 },
@@ -424,8 +542,8 @@ function streamTracks(streams: StreamDef[]): Track[] {
   return streams.map((s) => makeTrack(s.points, 8));
 }
 
-function padIsValid(p: Vec, pads: Vec[], seed: MapSeed, track: Track, waterTracks: Track[], minSpacing = 2.55): boolean {
-  if (!insideRoundedRect(p, 1.85, 1.85, 16.15, 16.15, 1.15)) return false;
+function padIsValid(p: Vec, pads: Vec[], seed: MapSeed, track: Track, waterTracks: Track[], minSpacing = PAD_MIN_SPACING): boolean {
+  if (!insideRoundedRect(p, PAD_RECT.x0, PAD_RECT.y0, PAD_RECT.x1, PAD_RECT.y1, 1.15)) return false;
   const near = closestOnTrack(track, p);
   if (near.dist < 1.5 || near.dist > 3.05) return false;
   if (near.along < 2.2 || near.along > track.total - 1.8) return false;
@@ -444,14 +562,12 @@ function padIsValid(p: Vec, pads: Vec[], seed: MapSeed, track: Track, waterTrack
 function generatePads(seed: MapSeed, track: Track): Vec[] {
   const pads: Vec[] = [];
   const waterTracks = streamTracks(seed.streams);
-  const offsets = [1.95, -1.95, 2.45, -2.45, 2.8, -2.8];
-  const alongStep = 2.85;
+  const offsets = [2.05, -2.05, 2.6, -2.6, 3.0, -3.0, 1.8, -1.8];
+  const alongStep = 2.35;
   let flip = false;
   for (let along = 2.8; along < track.total - 2.2; along += alongStep) {
     const s = sampleTrack(track, along);
-    const order = flip
-      ? [1, 0, 3, 2, 5, 4]
-      : [0, 1, 2, 3, 4, 5];
+    const order = flip ? [1, 0, 3, 2, 5, 4, 7, 6] : [0, 1, 2, 3, 4, 5, 6, 7];
     let placed = false;
     for (const idx of order) {
       const off = offsets[idx];
@@ -480,20 +596,20 @@ function generatePads(seed: MapSeed, track: Track): Vec[] {
         if (placed) break;
       }
     }
-    if (pads.length >= 16) break;
+    if (pads.length >= PAD_CAP) break;
   }
 
-  // Top up sparse maps with a spaced-out grid search so every battlefield has real choices.
-  if (pads.length < 12) {
+  // Top up with a spaced-out grid search so every battlefield has real choices.
+  if (pads.length < PAD_TARGET) {
     const rand = rng(seedFromString(seed.id) ^ 0x71c3);
     const candidates: Vec[] = [];
-    for (let y = 2.25; y <= 15.75; y += 0.5) {
-      for (let x = 2.25; x <= 15.75; x += 0.5) {
+    for (let y = PAD_RECT.y0 + 0.4; y <= PAD_RECT.y1 - 0.4; y += 0.5) {
+      for (let x = PAD_RECT.x0 + 0.4; x <= PAD_RECT.x1 - 0.4; x += 0.5) {
         const cand = { x, y };
-        if (padIsValid(cand, [], seed, track, waterTracks, 2.35)) candidates.push(cand);
+        if (padIsValid(cand, [], seed, track, waterTracks, PAD_MIN_SPACING)) candidates.push(cand);
       }
     }
-    for (let round = 0; round < 40 && pads.length < 13 && candidates.length > 0; round++) {
+    for (let round = 0; round < 120 && pads.length < PAD_TARGET && candidates.length > 0; round++) {
       let best = -1;
       let bestGap = -1;
       for (let i = 0; i < candidates.length; i++) {
@@ -507,7 +623,7 @@ function generatePads(seed: MapSeed, track: Track): Vec[] {
       }
       if (best < 0) break;
       const cand = candidates.splice(best, 1)[0];
-      if (padIsValid(cand, pads, seed, track, waterTracks, 2.4)) {
+      if (padIsValid(cand, pads, seed, track, waterTracks, PAD_MIN_SPACING)) {
         pads.push({ x: snap(cand.x), y: snap(cand.y) });
       }
     }
@@ -520,10 +636,13 @@ function generateDecorations(seed: MapSeed, track: Track, pads: Vec[], waterTrac
   const mix = DECOR_MIX[seed.biome === 'Amber hills' ? 'autumn' : seed.id.includes('frost') ? 'frost' : seed.id.includes('ember') ? 'ember' : 'forest'];
   const out: DecorationSpec[] = [];
   let attempts = 0;
-  while (out.length < 66 && attempts < 6000) {
+  while (out.length < DECOR_TARGET && attempts < 26000) {
     attempts++;
-    const p = { x: 1.25 + rand() * 15.5, y: 1.25 + rand() * 15.5 };
-    if (!insideRoundedRect(p, 1.35, 1.35, 16.65, 16.65, 1.05)) continue;
+    const p = {
+      x: DECOR_RECT.x0 + rand() * (DECOR_RECT.x1 - DECOR_RECT.x0),
+      y: DECOR_RECT.y0 + rand() * (DECOR_RECT.y1 - DECOR_RECT.y0),
+    };
+    if (!insideRoundedRect(p, DECOR_RECT.x0, DECOR_RECT.y0, DECOR_RECT.x1, DECOR_RECT.y1, 1.05)) continue;
     if (closestOnTrack(track, p).dist < 1.5) continue;
     let bad = false;
     for (const wt of waterTracks) {

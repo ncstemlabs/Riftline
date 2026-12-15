@@ -19,6 +19,15 @@ export const GAME = {
   waveClearBonusBase: 30,
   waveClearBonusPerWave: 5,
   maxWaves: 12,
+  /** Seconds of daylight in a day before the sun reaches the horizon. */
+  daySecondsBase: 46,
+  daySecondsPerDay: 3.2,
+  /** Extra enemy speed at full night. */
+  nightSpeedBonus: 0.22,
+  /** Seconds between supply caches during a day. */
+  cacheMin: 14,
+  cacheMax: 24,
+  cacheTtl: 15,
   pulseMax: 100,
   pulseRadius: 2.7,
   pulseDuration: 5,
@@ -732,3 +741,39 @@ export const RESONANCE = {
   chillChainBonus: 0.5,
   markGenericBonus: 0.15,
 } as const;
+
+// ------------------------------------------------------------------ Rift Boons
+export type BoonRarity = 'common' | 'rare' | 'epic';
+
+export interface BoonDef {
+  id: string;
+  name: string;
+  blurb: string;
+  rarity: BoonRarity;
+  icon: 'sword' | 'speed' | 'target' | 'coin' | 'heart' | 'pulse' | 'wave' | 'sound' | 'trophy' | 'star';
+}
+
+/** Free blessings drafted at dawn. Each one bends the whole run, not one tower. */
+export const BOONS: BoonDef[] = [
+  { id: 'honed', name: 'Honed Edges', blurb: 'Every tower deals +12% damage.', rarity: 'common', icon: 'sword' },
+  { id: 'rhythm', name: 'Battle Rhythm', blurb: 'Every tower attacks 10% faster.', rarity: 'common', icon: 'speed' },
+  { id: 'farsight', name: 'Far Sight', blurb: 'Every tower gains +10% range.', rarity: 'common', icon: 'target' },
+  { id: 'warchest', name: 'War Chest', blurb: 'Enemies drop +15% more credits.', rarity: 'common', icon: 'coin' },
+  { id: 'aegis', name: 'Aegis Runes', blurb: 'Repair 3 core integrity and raise the core maximum by 3.', rarity: 'common', icon: 'heart' },
+  { id: 'wellspring', name: 'Wellspring', blurb: 'Kills charge Core Pulse 30% faster.', rarity: 'common', icon: 'pulse' },
+  { id: 'tithe', name: 'Rift Tithe', blurb: 'Each day you survive pays 9% interest on your credits, up to 140.', rarity: 'rare', icon: 'coin' },
+  { id: 'deepcold', name: 'Deep Cold', blurb: 'Chilled enemies take +14% damage from every source.', rarity: 'rare', icon: 'wave' },
+  { id: 'lantern', name: 'Night Lantern', blurb: 'Enemies no longer speed up as night falls.', rarity: 'rare', icon: 'star' },
+  { id: 'glass', name: "Sniper's Glass", blurb: '+22% tower range and +8% tower damage.', rarity: 'rare', icon: 'target' },
+  { id: 'bounty', name: 'Banner of Bounty', blurb: 'Clearing a day pays +30% more credits.', rarity: 'rare', icon: 'trophy' },
+  { id: 'overdrive', name: 'Overdrive', blurb: '+18% damage and +12% attack speed.', rarity: 'epic', icon: 'sound' },
+  { id: 'starlit', name: 'Starlit Ward', blurb: '+2 core integrity, +14% damage, and night is 5 seconds longer in coming.', rarity: 'epic', icon: 'star' },
+  { id: 'goldrush', name: 'Gold Rush', blurb: 'Enemies drop +30% credits and each cleared day pays +15% more.', rarity: 'epic', icon: 'coin' },
+];
+
+export const BOONS_BY_ID: Record<string, BoonDef> = Object.fromEntries(BOONS.map((b) => [b.id, b]));
+
+export function boonMult(boons: string[], id: string): number {
+  if (!boons.includes(id)) return 0;
+  return boons.filter((b) => b === id).length;
+}

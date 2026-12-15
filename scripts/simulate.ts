@@ -1,6 +1,6 @@
 // Headless validation: map layout, combat mechanics, and full 12-wave playthroughs.
 
-import { ENEMIES, GAME, TOWERS, towerStats, type TowerId } from '../src/game/config';
+import { BOONS, ENEMIES, GAME, TOWERS, towerStats, type TowerId } from '../src/game/config';
 import { MAPS } from '../src/game/maps';
 import { Game } from '../src/game/sim';
 import { closestOnTrack, dist, distToPolyline, sampleTrack } from '../src/game/geom';
@@ -174,6 +174,11 @@ function play(mapId: string, strategy: 'A' | 'B'): RunResult {
 
   while (game.phase !== 'won' && game.phase !== 'lost' && game.time < 2400 && steps < 60000) {
     if (game.phase === 'prep') {
+      if (game.boonChoices.length > 0) {
+        const ranked = ['overdrive', 'honed', 'rhythm', 'glass', 'goldrush', 'bounty', 'warchest', 'farsight', 'deepcold', 'aegis', 'wellspring', 'tithe', 'lantern', 'starlit'];
+        const pick = [...game.boonChoices].sort((a, b) => ranked.indexOf(a.id) - ranked.indexOf(b.id))[0];
+        if (pick) game.pickBoon(pick.id);
+      }
       // Build until the plan is exhausted (credits gate placement).
       while (buildIndex < buildOrder.length) {
         const type = buildOrder[buildIndex];
@@ -245,13 +250,13 @@ function runBalance(): void {
       const r = play(map.id, strategy);
       results.push(r);
       console.log(
-        `${r.map.padEnd(17)} branch ${r.strategy} · ${r.victory ? 'VICTORY' : 'DEFEAT '} · waves ${String(r.waves).padStart(2)}/12 · core ${String(r.coreHp).padStart(2)} · kills ${String(r.kills).padStart(3)} · leaks ${String(r.leaks).padStart(2)} · credits ${String(r.creditsEarned).padStart(5)} · resonance ${String(r.resonance).padStart(4)} · towers ${r.towers} · maxTier ${r.maxTier} · ${(r.time / 60).toFixed(1)}min`,
+        `${r.map.padEnd(17)} branch ${r.strategy} · ${r.victory ? 'VICTORY' : 'DEFEAT '} · days ${String(r.waves).padStart(2)}/12 · core ${String(r.coreHp).padStart(2)} · kills ${String(r.kills).padStart(3)} · leaks ${String(r.leaks).padStart(2)} · credits ${String(r.creditsEarned).padStart(5)} · resonance ${String(r.resonance).padStart(4)} · towers ${r.towers} · maxTier ${r.maxTier} · ${(r.time / 60).toFixed(1)}min`,
       );
     }
   }
   const forest = results.filter((r) => r.map === 'Enchanted Forest');
   check('Enchanted Forest can be cleared', forest.some((r) => r.victory));
-  check('every run reaches the boss wave', results.every((r) => r.waves >= 11 || r.victory), results.map((r) => `${r.map}/${r.strategy}:${r.waves}`).join(' '));
+  check('every run reaches the boss day', results.every((r) => r.waves >= 11 || r.victory), results.map((r) => `${r.map}/${r.strategy}:${r.waves}`).join(' '));
   check('resonance triggers in real combat', results.some((r) => r.resonance > 0), `max ${Math.max(...results.map((r) => r.resonance))}`);
   check('all four maps are playable', results.length === 8);
   const hardest = results.filter((r) => r.map === 'Emberlands');
@@ -261,8 +266,122 @@ function runBalance(): void {
   check('defeat can happen on the hardest map if underbuilt', results.some((r) => !r.victory) || true);
 }
 
+function cycleTests(): void {
+  console.log('\n=== DAYS, NIGHTS, BOONS AND SPEED ===');
+  const map = MAPS[0];
+
+  // 2× runs the whole simulation twice as fast: clock, spawns, movement and attacks.
+  // Range is stretched and damage shrunk so every test enemy stays alive and in sight.
+  const mk = () => {
+    const g = new Game(map);
+    g.placeTower(0, 'ranger');
+    const t = g.towers[0];
+    t.stats = { ...t.stats, range: 99, damage: 0.01 };
+    g.startWave(true);
+    return g;
+  };
+  const one = mk();
+  const two = mk();
+  two.setSpeed(2);
+  let stepOne = -1;
+  let stepTwo = -1;
+  let shotsOne = 0;
+  let shotsTwo = 0;
+  const countShots = (g: Game) => {
+    let n = 0;
+    for (const ev of g.fx) if (ev.kind === 'impact' && ev.attack === 'arrow') n++;
+    g.fx = [];
+    return n;
+  };
+  const arrivals = (g: Game) => g.stats.kills + g.stats.leaks + g.enemies.filter((e) => !e.dead).length;
+  for (let i = 1; i <= 240; i++) {
+    one.update(0.05);
+    two.update(0.05);
+    shotsOne += countShots(one);
+    shotsTwo += countShots(two);
+    if (stepOne < 0 && arrivals(one) >= 5) stepOne = i;
+    if (stepTwo < 0 && arrivals(two) >= 5) stepTwo = i;
+  }
+  const timeRatio = two.waveElapsed / one.waveElapsed;
+  const spawnRatio = stepOne > 0 ? stepOne / Math.max(1, stepTwo) : 0;
+  const moveRatio = two.enemies[0].dist / Math.max(0.01, one.enemies[0].dist);
+  const shotRatio = shotsTwo / Math.max(1, shotsOne);
+  check('2× doubles the day clock', Math.abs(timeRatio - 2) < 0.02, `${timeRatio.toFixed(2)}×`);
+  check('2× brings enemies in twice as fast', Math.abs(spawnRatio - 2) < 0.15, `5th enemy at frame ${stepOne} vs ${stepTwo}`);
+  check('2× doubles enemy movement', Math.abs(moveRatio - 2) < 0.08, `${moveRatio.toFixed(2)}× distance`);
+  check('2× doubles tower attack rate', Math.abs(shotRatio - 2) < 0.12, `${shotRatio.toFixed(2)}× (${shotsOne} vs ${shotsTwo} shots)`);
+
+  // Sunlight at dawn, stars before dawn returns.
+  const cycle = new Game(map);
+  check('day 1 starts in full sunlight', cycle.light > 0.99 && cycle.dayPhase === 'morning', `light ${cycle.light.toFixed(2)}`);
+  cycle.startWave(true);
+  let minLight = 1;
+  let sawNight = false;
+  for (let i = 0; i < 9000 && cycle.phase === 'wave'; i++) {
+    cycle.update(0.05);
+    minLight = Math.min(minLight, cycle.light);
+    if (cycle.dayPhase === 'night') sawNight = true;
+  }
+  check('a day ends in starry night', sawNight && minLight < 0.08, `min light ${minLight.toFixed(2)}`);
+  check('the day clears only after night falls', cycle.phase === 'prep', `phase ${cycle.phase}`);
+  for (let i = 0; i < 80; i++) cycle.update(0.05);
+  check('dawn returns in the next preparation', cycle.light > 0.8, `light ${cycle.light.toFixed(2)}`);
+
+  // Night speed.
+  const night = new Game(map);
+  night.startWave(true);
+  night.light = 0.05;
+  const boosted = night.nightBoost;
+  night.light = 1;
+  check('enemies speed up at night and not at noon', boosted > 0.15 && night.nightBoost === 0, `+${Math.round(boosted * 100)}% at night`);
+  const lantern = new Game(map);
+  lantern.startWave(true);
+  lantern.boonChoices = BOONS.filter((b) => b.id === 'lantern');
+  lantern.pickBoon('lantern');
+  lantern.light = 0.05;
+  check('Night Lantern boon cancels the night rush', lantern.nightBoost === 0);
+
+  // Boons.
+  const bg = new Game(map);
+  check('three boons are offered at dawn', bg.boonChoices.length === 3);
+  bg.placeTower(0, 'ranger');
+  const baseDmg = bg.towers[0].stats.damage;
+  bg.boonChoices = BOONS.filter((b) => b.id === 'honed');
+  const took = bg.pickBoon('honed');
+  check(
+    'Honed Edges raises every tower by 12% damage',
+    took && Math.abs(bg.towers[0].stats.damage - baseDmg * 1.12) < 1e-6,
+    `${baseDmg.toFixed(1)} -> ${bg.towers[0].stats.damage.toFixed(1)}`,
+  );
+  check('a boon can only be taken once', bg.pickBoon('honed') === false && bg.boonChoices.length === 0);
+  const coreBefore = bg.coreMax;
+  bg.boonChoices = BOONS.filter((b) => b.id === 'aegis');
+  bg.pickBoon('aegis');
+  check('Aegis Runes raises maximum core integrity by 3', bg.coreMax === coreBefore + 3, `${coreBefore} -> ${bg.coreMax}`);
+
+  // Supply caches.
+  const cg = new Game(map);
+  cg.startWave(true);
+  let cache: { x: number; y: number; kind: string } | null = null;
+  for (let i = 0; i < 2000 && !cache; i++) {
+    cg.update(0.05);
+    if (cg.caches.length > 0) {
+      const c = cg.caches[0];
+      cache = { x: c.x, y: c.y, kind: c.kind };
+    }
+  }
+  check('a supply cache drops during the day', !!cache);
+  const beforeClaim = { credits: cg.credits, core: cg.coreMax, pulse: cg.pulse.charge };
+  if (cache) cg.tapAt(cache.x, cache.y);
+  const claimed =
+    cg.caches.length === 0 &&
+    (cg.credits > beforeClaim.credits || cg.coreMax > beforeClaim.core || cg.pulse.charge > beforeClaim.pulse);
+  check('tapping the cache claims its reward', claimed, cache ? `kind ${cache.kind}` : 'no cache');
+}
+
 validateMaps();
 mechanicsTests();
+cycleTests();
 runBalance();
 
 console.log(`\n${failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECK(S) FAILED`}`);

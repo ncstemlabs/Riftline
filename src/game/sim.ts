@@ -1,6 +1,8 @@
 // RIFTLINE simulation. No DOM access: this engine runs headless for tests.
 
 import {
+  BOONS,
+  BOONS_BY_ID,
   ENEMIES,
   GAME,
   RESONANCE,
@@ -11,6 +13,7 @@ import {
   waveRewardScale,
   MAX_TIER,
   type AttackKind,
+  type BoonDef,
   type BranchId,
   type EnemyDef,
   type EnemyId,
@@ -21,7 +24,7 @@ import {
   type TowerStats,
   type WaveDef,
 } from './config';
-import { dist, rng, sampleTrack, type Vec } from './geom';
+import { clamp, dist, rng, sampleTrack, smoothstep, type Vec } from './geom';
 
 export interface Pad {
   index: number;
@@ -163,7 +166,19 @@ export type FxEvent =
   | { kind: 'upgrade'; x: number; y: number; tower: TowerId }
   | { kind: 'bossPhase'; x: number; y: number; phase: number }
   | { kind: 'coreHit'; x: number; y: number }
-  | { kind: 'pulse'; x: number; y: number; radius: number };
+  | { kind: 'pulse'; x: number; y: number; radius: number }
+  | { kind: 'cache'; x: number; y: number }
+  | { kind: 'boon'; x: number; y: number };
+
+/** A supply cache dropped on the battlefield during a day. Click it to claim it. */
+export interface Cache {
+  id: number;
+  x: number;
+  y: number;
+  kind: 'credits' | 'pulse' | 'core';
+  ttl: number;
+  maxTtl: number;
+}
 
 export interface Notice {
   id: number;
@@ -272,6 +287,14 @@ export interface GameSnapshot {
   queuedEnemies: number;
   maxSpeed: number;
   nextWave2: { index: number; name: string; boss: boolean; groups: WavePreviewGroup[] } | null;
+  /** 1 = high noon, 0 = deep night. Drives the sky and enemy speed. */
+  light: number;
+  dayPhase: 'morning' | 'day' | 'dusk' | 'night';
+  /** Extra enemy speed at the current light level (0..GAME.nightSpeedBonus). */
+  nightBoost: number;
+  boons: string[];
+  boonChoices: BoonDef[];
+  caches: { id: number; x: number; y: number; kind: Cache['kind']; ttl: number; maxTtl: number }[];
 }
 
 interface SpawnItem {
@@ -321,6 +344,10 @@ export class Game {
   coreFlash = 0;
   notices: Notice[] = [];
   announcement: Announcement | null = null;
+  light = 1;
+  boons: string[] = [];
+  boonChoices: BoonDef[] = [];
+  caches: Cache[] = [];
 
   stats = { kills: 0, leaks: 0, resonance: 0, creditsEarned: 0, towers: 0, damage: 0, pulseUses: 0 };
   result: MatchResult | null = null;
@@ -336,6 +363,13 @@ export class Game {
   private rand: () => number;
   private lastResonanceFx = -10;
   private pulseAnnounced = false;
+  private prepDawn = 1;
+  private settling = false;
+  private lightCue = 0;
+  private duskBonus = 0;
+  private cacheTimer = 10;
+  private nextCacheId = 1;
+  private boon = { damage: 1, rate: 1, range: 1, credits: 1, pulse: 1, chillVuln: 0, night: true, interest: 0, dayBonus: 1 };
 
   constructor(map: MapDef, options: MatchOptions = {}) {
     this.map = map;
@@ -351,7 +385,168 @@ export class Game {
     this.coreHp = this.coreMax;
     this.credits = GAME.startingCredits + (options.bonusCredits ?? 0);
     this.stats.creditsEarned = 0;
-    this.notify(`Defend the core through ${GAME.maxWaves} waves.`, 'info');
+    this.boonChoices = this.rollBoons(3);
+    this.notify(`Hold the core through ${GAME.maxWaves} days.`, 'info');
+  }
+
+  // ---------------------------------------------------------------- boons & light
+
+  private rollBoons(count: number): BoonDef[] {
+    const pool = BOONS.filter((b) => !this.boons.includes(b.id));
+    const out: BoonDef[] = [];
+    while (out.length < count && pool.length > 0) {
+      const i = Math.floor(this.rand() * pool.length);
+      out.push(pool.splice(i, 1)[0]);
+    }
+    return out;
+  }
+
+  private recomputeBoons(): void {
+    const has = (id: string) => this.boons.includes(id);
+    const b = { damage: 1, rate: 1, range: 1, credits: 1, pulse: 1, chillVuln: 0, night: true, interest: 0, dayBonus: 1 };
+    if (has('honed')) b.damage *= 1.12;
+    if (has('rhythm')) b.rate *= 1.1;
+    if (has('farsight')) b.range *= 1.1;
+    if (has('warchest')) b.credits *= 1.15;
+    if (has('wellspring')) b.pulse *= 1.3;
+    if (has('tithe')) b.interest = Math.max(b.interest, 0.09);
+    if (has('deepcold')) b.chillVuln += 0.14;
+    if (has('lantern')) b.night = false;
+    if (has('glass')) {
+      b.range *= 1.22;
+      b.damage *= 1.08;
+    }
+    if (has('bounty')) b.dayBonus *= 1.3;
+    if (has('overdrive')) {
+      b.damage *= 1.18;
+      b.rate *= 1.12;
+    }
+    if (has('starlit')) b.damage *= 1.14;
+    if (has('goldrush')) {
+      b.credits *= 1.3;
+      b.dayBonus *= 1.15;
+    }
+    this.boon = b;
+    for (const t of this.towers) this.refreshTowerStats(t);
+  }
+
+  private refreshTowerStats(tower: Tower): void {
+    const base = towerStats(TOWERS[tower.type], tower.branch, tower.tier);
+    tower.stats = {
+      ...base,
+      damage: base.damage * this.boon.damage,
+      fireRate: base.fireRate * this.boon.rate,
+      range: base.range * this.boon.range,
+    };
+  }
+
+  pickBoon(id: string): boolean {
+    if (this.phase === 'won' || this.phase === 'lost') return false;
+    if (!this.boonChoices.some((b) => b.id === id)) return false;
+    const def = BOONS_BY_ID[id];
+    if (!def) return false;
+    this.boons.push(id);
+    if (id === 'aegis') {
+      this.coreMax += 3;
+      this.coreHp = Math.min(this.coreMax, this.coreHp + 3);
+    }
+    if (id === 'starlit') {
+      this.coreMax += 2;
+      this.coreHp = Math.min(this.coreMax, this.coreHp + 2);
+      this.duskBonus += 5;
+    }
+    this.recomputeBoons();
+    this.boonChoices = [];
+    this.announce(`Boon: ${def.name}`, def.blurb, false);
+    this.notify(`Boon taken — ${def.name}`, 'gold');
+    this.fx.push({ kind: 'boon', x: this.map.core.x, y: this.map.core.y });
+    this.audioQueue.push('pick');
+    return true;
+  }
+
+  get dayDuration(): number {
+    return GAME.daySecondsBase + GAME.daySecondsPerDay * Math.max(1, this.wave) + this.duskBonus;
+  }
+
+  get nightBoost(): number {
+    if (!this.boon.night) return 0;
+    return GAME.nightSpeedBonus * clamp((0.55 - this.light) / 0.55, 0, 1);
+  }
+
+  get dayPhase(): GameSnapshot['dayPhase'] {
+    if (this.light > 0.74) return 'morning';
+    if (this.light > 0.44) return 'day';
+    if (this.light > 0.17) return 'dusk';
+    return 'night';
+  }
+
+  private updateLight(dt: number): void {
+    if (this.phase === 'prep') {
+      // Dawn: the sun climbs back up before each new day.
+      this.prepDawn = Math.min(1, this.prepDawn + dt / 4);
+      this.light = 0.3 + 0.7 * smoothstep(this.prepDawn);
+    } else if (this.phase === 'wave') {
+      if (this.settling) return;
+      const p = clamp(this.waveElapsed / this.dayDuration, 0, 1);
+      this.light = Math.max(0.22, 1 - 0.78 * p);
+      if (this.lightCue < 1 && this.light <= 0.5) {
+        this.lightCue = 1;
+        this.audioQueue.push('dusk');
+      }
+      if (this.lightCue < 2 && this.light <= 0.3) {
+        this.lightCue = 2;
+        this.audioQueue.push('night');
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- caches
+
+  private spawnCache(): void {
+    if (this.caches.length >= 2) return;
+    const track = this.map.track;
+    const b = this.map.bounds;
+    for (let tries = 0; tries < 16; tries++) {
+      const along = 3 + this.rand() * Math.max(1, track.total - 6);
+      const s = sampleTrack(track, along);
+      const side = (this.rand() < 0.5 ? -1 : 1) * (1.55 + this.rand() * 0.55);
+      const x = s.x + s.nx * side;
+      const y = s.y + s.ny * side;
+      if (x < b.x0 + 1 || x > b.x1 - 1 || y < b.y0 + 1 || y > b.y1 - 1) continue;
+      if (this.caches.some((c) => Math.hypot(c.x - x, c.y - y) < 4)) continue;
+      const roll = this.rand();
+      const kind: Cache['kind'] = roll < 0.62 ? 'credits' : roll < 0.9 ? 'pulse' : 'core';
+      this.caches.push({ id: this.nextCacheId++, x, y, kind, ttl: GAME.cacheTtl, maxTtl: GAME.cacheTtl });
+      return;
+    }
+  }
+
+  private updateCaches(dt: number): void {
+    for (const c of this.caches) c.ttl -= dt;
+    this.caches = this.caches.filter((c) => c.ttl > 0);
+  }
+
+  private collectCache(c: Cache): void {
+    const idx = this.caches.indexOf(c);
+    if (idx < 0) return;
+    this.caches.splice(idx, 1);
+    if (c.kind === 'credits') {
+      const amount = Math.round((55 + this.wave * 12) * this.map.rewardMod);
+      this.addCredits(amount);
+      this.floaters.push({ x: c.x, y: c.y, z: 1.4, text: `+${amount}`, color: '#ffe08a', ttl: 1.4, maxTtl: 1.4, size: 16 });
+      this.notify(`Supply cache: +${amount} credits`, 'gold');
+    } else if (c.kind === 'pulse') {
+      this.addPulseCharge(45);
+      this.floaters.push({ x: c.x, y: c.y, z: 1.4, text: 'PULSE +45', color: '#9ff5ff', ttl: 1.4, maxTtl: 1.4, size: 14 });
+      this.notify('Supply cache: Core Pulse charged', 'good');
+    } else {
+      this.coreMax += 1;
+      this.coreHp = Math.min(this.coreMax, this.coreHp + 2);
+      this.floaters.push({ x: c.x, y: c.y, z: 1.4, text: 'CORE +1', color: '#ffb3a7', ttl: 1.4, maxTtl: 1.4, size: 14 });
+      this.notify('Supply cache: core repaired', 'good');
+    }
+    this.fx.push({ kind: 'cache', x: c.x, y: c.y });
+    this.audioQueue.push('boon');
   }
 
   // ---------------------------------------------------------------- economy
@@ -425,7 +620,7 @@ export class Game {
   armPulse(): void {
     if (this.paused) return;
     if (this.phase !== 'wave') {
-      this.notify('Core Pulse can only be used during a wave.', 'bad');
+      this.notify('Core Pulse can only be used during a day.', 'bad');
       this.audioQueue.push('error');
       return;
     }
@@ -453,6 +648,11 @@ export class Game {
     this.wave += 1;
     this.phase = 'wave';
     this.waveElapsed = 0;
+    this.settling = false;
+    this.lightCue = 0;
+    this.cacheTimer = 7 + this.rand() * 5;
+    // An unpicked boon is left behind: the draft belongs to the dawn, not the fight.
+    this.boonChoices = [];
     const def = this.map.waves[this.wave - 1];
     const queue: SpawnItem[] = [];
     if (def.boss) queue.push({ t: 0, type: 'boss' });
@@ -464,7 +664,7 @@ export class Game {
     queue.sort((a, b) => a.t - b.t);
     this.spawnQueue = queue;
     this.spawnIndex = 0;
-    this.announce(`Wave ${this.wave}`, def.name, def.boss);
+    this.announce(`Day ${this.wave}`, def.name, def.boss);
     this.audioQueue.push(def.boss ? 'bossWave' : 'wave');
     this.shake = Math.max(this.shake, def.boss ? 0.55 : 0.12);
   }
@@ -489,6 +689,12 @@ export class Game {
     if (this.pulse.armed) {
       this.firePulseAt(x, y);
       return;
+    }
+    for (const c of this.caches) {
+      if (Math.hypot(c.x - x, c.y - y) < 0.8) {
+        this.collectCache(c);
+        return;
+      }
     }
     let pad: Pad | undefined = this.pads[this.hoverPad];
     if (!pad || dist(pad.pos, { x, y }) > 1.05) {
@@ -566,6 +772,7 @@ export class Game {
     tower.shardCooldown = tower.stats.shardInterval > 0 ? tower.stats.shardInterval * 0.5 : 0;
     pad.tower = tower;
     this.towers.push(tower);
+    this.refreshTowerStats(tower);
     this.stats.towers += 1;
     this.buildType = null;
     this.selectTower(tower.uid);
@@ -598,7 +805,7 @@ export class Game {
     tower.invested += tierDef.cost;
     tower.branch = branch;
     tower.tier += 1;
-    tower.stats = towerStats(def, tower.branch, tower.tier);
+    this.refreshTowerStats(tower);
     const pos = this.towerPosition(tower);
     this.fx.push({ kind: 'upgrade', x: pos.x, y: pos.y, tower: tower.type });
     this.floaters.push({
@@ -700,12 +907,36 @@ export class Game {
 
   // ---------------------------------------------------------------- update
 
+  /**
+   * Advance the battle. Speed runs the same fixed step once per level, so 2× is
+   * truly 2× for movement, spawns, attack rate, cooldowns, projectiles and light.
+   */
   update(rawDt: number): void {
     if (this.paused || this.phase === 'won' || this.phase === 'lost') return;
-    const dt = Math.min(Math.max(rawDt, 0), 0.05) * this.speed;
+    const dt = Math.min(Math.max(rawDt, 0), 0.05);
     if (dt <= 0) return;
+    const steps = Math.max(1, Math.min(4, Math.round(this.speed)));
+    for (let i = 0; i < steps; i++) {
+      const phase: string = this.phase;
+      if (this.paused || phase === 'won' || phase === 'lost') break;
+      this.step(dt);
+    }
+  }
+
+  private step(dt: number): void {
     this.time += dt;
     this.tickEffects(dt);
+    this.updateLight(dt);
+
+    if (this.settling) {
+      // Last enemy down: the sun drops fast, stars come out, then the day ends.
+      this.light = Math.max(0.03, this.light - dt * 0.8);
+      if (this.lightCue < 2 && this.light <= 0.24) {
+        this.lightCue = 2;
+        this.audioQueue.push('night');
+      }
+      if (this.light <= 0.032) this.finishDay();
+    }
 
     if (this.phase === 'prep') {
       if (this.prepRemaining > 0) {
@@ -722,6 +953,14 @@ export class Game {
         this.spawnEnemy(this.spawnQueue[this.spawnIndex].type, this.wave);
         this.spawnIndex++;
       }
+      if (this.caches.length < 2) {
+        this.cacheTimer -= dt;
+        if (this.cacheTimer <= 0) {
+          this.spawnCache();
+          this.cacheTimer = GAME.cacheMin + this.rand() * (GAME.cacheMax - GAME.cacheMin);
+        }
+      }
+      this.updateCaches(dt);
       this.updateEnemies(dt);
       if (this.phase !== 'wave') return;
       this.updateTowers(dt);
@@ -829,6 +1068,8 @@ export class Game {
       }
       const slow = 1 - Math.max(chill, pulse);
       let speed = e.speed;
+      // Nightfall: the rift quickens as the light drains away.
+      speed *= 1 + this.nightBoost;
       if (e.type === 'boss') {
         speed *= e.phase === 1 ? 1 : e.phase === 2 ? 1.15 : 1.32;
       }
@@ -1386,6 +1627,9 @@ export class Game {
         if (opts.tower) this.resonanceProc(opts.tower, e, 'SHATTER', '#a9e9ff');
       }
     }
+    if (this.isChilled(e) && this.boon.chillVuln > 0) {
+      dmg *= 1 + this.boon.chillVuln;
+    }
     const aura = this.auraFactor(e);
     if (aura > 0) dmg *= 1 - aura;
     const armor = Math.max(0, e.armor * (1 - (opts.armorPierce ?? 0)));
@@ -1444,9 +1688,10 @@ export class Game {
   private kill(e: Enemy): void {
     if (e.dead) return;
     e.dead = true;
+    e.reward = Math.round(e.reward * this.boon.credits);
     this.addCredits(e.reward);
     this.stats.kills += 1;
-    this.addPulseCharge(e.pulse * (this.options.pulseRate ?? 1));
+    this.addPulseCharge(e.pulse * (this.options.pulseRate ?? 1) * this.boon.pulse);
     this.fx.push({ kind: 'death', x: e.pos.x, y: e.pos.y, enemy: e.type });
     this.audioQueue.push(e.type === 'boss' ? 'bossDeath' : 'death');
     if (e.type === 'boss') {
@@ -1477,25 +1722,38 @@ export class Game {
   }
 
   private checkWaveComplete(): void {
+    if (this.settling) return;
     const alive = this.enemies.some((e) => !e.dead);
     const spawnedAll = this.spawnIndex >= this.spawnQueue.length;
     if (alive || !spawnedAll) return;
+    // Linger for a short twilight so every day visibly ends in starlight.
+    this.settling = true;
+    this.caches = [];
+  }
+
+  private finishDay(): void {
+    this.settling = false;
     const cleared = this.wave;
     this.wavesCleared = cleared;
     const boss = this.map.waves[cleared - 1]?.boss;
-    const bonus = Math.round((GAME.waveClearBonusBase + cleared * GAME.waveClearBonusPerWave) * (this.options.waveBonus ?? 1));
-    this.addCredits(bonus);
+    const bonus = Math.round((GAME.waveClearBonusBase + cleared * GAME.waveClearBonusPerWave) * (this.options.waveBonus ?? 1) * this.boon.dayBonus);
+    const interest = this.boon.interest > 0 ? Math.min(140, Math.round(this.credits * this.boon.interest)) : 0;
+    this.addCredits(bonus + interest);
     if (cleared >= GAME.maxWaves) {
       this.win();
       return;
     }
     this.phase = 'prep';
     this.prepRemaining = GAME.preWaveTime;
+    this.prepDawn = 0;
+    this.light = 0.3;
     this.pulse.armed = false;
     this.projectiles = [];
     this.beams = [];
-    this.notify(`Wave ${cleared} cleared  +${bonus} credits`, 'good');
-    this.announce(`Wave ${cleared} cleared`, boss ? 'The Guardian is beaten. The rift closes.' : 'The rift quiets — for now.', false);
+    this.caches = [];
+    this.boonChoices = this.rollBoons(3);
+    this.notify(`Day ${cleared} cleared  +${bonus} credits${interest > 0 ? `  +${interest} interest` : ''}`, 'good');
+    this.announce(`Day ${cleared} cleared`, boss ? 'The Guardian is beaten. The rift closes.' : 'Night lifts. A new dawn, and a new boon.', false);
     this.audioQueue.push('waveClear');
   }
 
@@ -1647,6 +1905,12 @@ export class Game {
       aliveEnemies: this.enemies.filter((e) => !e.dead).length,
       queuedEnemies: Math.max(0, this.spawnQueue.length - this.spawnIndex) + this.enemies.filter((e) => !e.dead).length,
       maxSpeed: this.options.maxSpeed ?? 2,
+      light: this.light,
+      dayPhase: this.dayPhase,
+      nightBoost: this.nightBoost,
+      boons: this.boons.slice(),
+      boonChoices: this.boonChoices.map((b) => ({ ...b })),
+      caches: this.caches.map((c) => ({ id: c.id, x: c.x, y: c.y, kind: c.kind, ttl: c.ttl, maxTtl: c.maxTtl })),
       nextWave2: wave2Def
         ? {
             index: wave2Def.index,

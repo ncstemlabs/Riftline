@@ -19,8 +19,20 @@ const STEPS: { title: string; body: string }[] = [
     body: 'Ranger marks make every other tower hit harder; Frostwell chill makes Stormcoil chain farther and Bombard blast harder. Mix two kinds along one bend.',
   },
   {
+    title: 'Follow the sun',
+    body: 'Every day starts bright and ends under stars. Enemies move up to 22% faster at full night, so finish each day before the dark takes hold.',
+  },
+  {
+    title: 'Take a Rift Boon',
+    body: 'At the start of every day, choose one free blessing. Boons bend the whole run — more damage, richer kills, longer range, or a lantern that cancels the night rush.',
+  },
+  {
+    title: 'Claim supply caches',
+    body: 'Glowing crates drop beside the road during the day. Tap one before its ring runs out to gain credits, Core Pulse charge, or a core repair.',
+  },
+  {
     title: 'Bank the early start',
-    body: 'Start a wave before the countdown ends and you keep the remaining seconds as credits. Clear a wave and the core pays a bonus too.',
+    body: 'Start a day before the dawn countdown ends and you keep the remaining seconds as credits. Clear a day and the core pays a bonus too.',
   },
   {
     title: 'Unleash the Core Pulse',
@@ -28,7 +40,7 @@ const STEPS: { title: string; body: string }[] = [
   },
   {
     title: 'Spend Rift Shards',
-    body: 'Each run pays Rift Shards. Spend them in Tower collection on permanent attunements: more starting credits, better salvage, double wave intel, even 3× speed.',
+    body: 'Each run pays Rift Shards. Spend them in Tower collection on permanent attunements: more starting credits, better salvage, even richer boons, and 3× speed.',
   },
 ];
 
@@ -38,6 +50,7 @@ const TIPS: string[] = [
   'Frostwell alone kills slowly. Put a Ranger or Bombard next to it and let the chill double their work.',
   'A Shieldbearer softens hits for its neighbours. Kill it first, or pierce armour with Sharpshooter.',
   'Sell a tower at any time to get most of its cost back. Rebuilding is a valid strategy, not a mistake.',
+  'Drag the battlefield to pan and tap the minimap to jump anywhere. The whole island is far larger than one screen.',
   'The Rift Guardian shields, summons adds and speeds up at two thirds and one third health. Keep the pulse for its final phase.',
 ];
 
@@ -46,8 +59,9 @@ export function HowToPlayContent({ compact = false }: { compact?: boolean }) {
     <div className={`howto${compact ? ' compact' : ''}`}>
       <section className="howto-intro">
         <p>
-          The rifts are open. Twelve waves pour from the portal toward your Core. Build, specialise and hold the
-          line — then break the Rift Guardian that comes with the last wave.
+          The rifts are open. For twelve days and twelve nights, enemies pour from the portal toward your Core.
+          Build, specialise, take your boons and hold the line — then break the Rift Guardian that comes with
+          the last night.
         </p>
       </section>
 
@@ -176,7 +190,7 @@ export function HowToPlayContent({ compact = false }: { compact?: boolean }) {
                 <div>
                   <strong>
                     {enemy.name}
-                    {id === 'boss' && <span className="howto-cost">Final wave</span>}
+                    {id === 'boss' && <span className="howto-cost">Final day</span>}
                   </strong>
                   <p>{enemy.blurb}</p>
                 </div>

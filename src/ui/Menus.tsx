@@ -226,7 +226,7 @@ export function MainMenu({
             {best ? (
               <>
                 <Stars count={best.stars} />
-                <span>{best.victory ? 'Cleared' : `Best wave ${best.bestWave}`}</span>
+                <span>{best.victory ? 'Cleared' : `Best day ${best.bestWave}`}</span>
               </>
             ) : (
               <span className="muted">Not yet defended</span>
@@ -295,9 +295,9 @@ export function MapsScreen({
                 </div>
                 <p>{m.blurb}</p>
                 <div className="map-meta">
-                  <span>{m.waves.length} waves</span>
+                  <span>{m.waves.length} days</span>
                   <span>{m.pads.length} build pads</span>
-                  <span>{best ? (best.victory ? 'Cleared' : `Best wave ${best.bestWave}`) : 'New ground'}</span>
+                  <span>{best ? (best.victory ? 'Cleared' : `Best day ${best.bestWave}`) : 'New ground'}</span>
                   <Stars count={best?.stars ?? 0} muted={!best} />
                 </div>
               </div>
@@ -526,10 +526,19 @@ export function SettingsScreen({
               <strong>Core Pulse</strong> — kills charge the core. Press Q when full, then click an area to slow everything inside.
             </li>
             <li>
-              <strong>Early start</strong> — beginning a wave before its rally window closes pays a credit bonus.
+              <strong>Early start</strong> — beginning a day before its dawn countdown ends pays a credit bonus.
             </li>
             <li>
-              <strong>Camera</strong> — drag the battlefield to pan, scroll or pinch to zoom, and use the map button to fit it all.
+              <strong>Day and night</strong> — every day starts bright and ends under stars. Enemies grow faster as the light fades, up to +22% at full night. Start each day fresh at dawn.
+            </li>
+            <li>
+              <strong>Rift Boons</strong> — at each dawn, pick one free blessing. Boons bend the whole run: damage, credits, range, even a lantern that cancels the night rush.
+            </li>
+            <li>
+              <strong>Supply caches</strong> — glowing crates drop beside the road during the day. Tap one before its ring runs out for credits, pulse charge or core repair.
+            </li>
+            <li>
+              <strong>Camera</strong> — drag the battlefield to pan, scroll or pinch to zoom, tap the minimap to jump, and use the map button to fit it all.
             </li>
           </ul>
           <p className="help-keys">1–4 build · Q pulse · U upgrade · S sell · H help · Space pause · F full screen · Esc cancel</p>
@@ -606,7 +615,7 @@ export function ResultsOverlay({
         <div className="result-stats">
           <div className="result-row">
             <span>
-              <Icon name="wave" size={16} /> {victory ? 'Waves completed' : 'Waves survived'}
+              <Icon name="sun" size={16} /> {victory ? 'Days held' : 'Days survived'}
             </span>
             <strong>
               {result.waves}
