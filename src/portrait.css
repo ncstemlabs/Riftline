@@ -668,12 +668,6 @@
   font-size: 8px;
 }
 
-.hud-tools {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
 .app-stage .speed-group {
   margin-right: auto;
   border-radius: 7px;

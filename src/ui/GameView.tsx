@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BOONS_BY_ID, ENEMIES, TARGET_MODES, TOWERS, TOWER_ORDER, type MapDef, type TargetMode, type TowerId } from '../game/config';
+import {
+  BOONS_BY_ID,
+  ENEMIES,
+  TARGET_MODES,
+  TOWERS,
+  TOWER_ORDER,
+  enemyPreviewStats,
+  type MapDef,
+  type TargetMode,
+  type TowerId,
+} from '../game/config';
 import { Game, type GameSnapshot, type MatchResult, type SelectedTowerView } from '../game/sim';
 import { matchOptions, type SaveData } from '../game/save';
 import { Renderer } from '../game/render/renderer';
@@ -33,9 +43,9 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
   onResultRef.current = onResult;
   const [snap, setSnap] = useState<GameSnapshot>(() => game.snapshot());
   const [fullscreen, setFullscreen] = useState(false);
-  const [showHelp, setShowHelp] = useState(false);
+  const [sheet, setSheet] = useState<'help' | 'intel' | null>(null);
   const [fsNote, setFsNote] = useState<string | null>(null);
-  const helpWasPaused = useRef(false);
+  const sheetWasPaused = useRef(false);
   const pointersRef = useRef(new Map<number, { x: number; y: number }>());
   const dragRef = useRef({ moved: 0, lastX: 0, lastY: 0, pinch: 0, active: false });
 
@@ -115,15 +125,30 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
     audio.setIntensity(snap.boss ? 1 : 0);
   }, [audio, snap.boss]);
 
-  const firstHelpRun = useRef(true);
+  // The dawn draft is a modal: move focus onto its first card when it opens.
+  const draftOpen = snap.phase === 'prep' && !snap.paused && snap.boonChoices.length > 0 && sheet === null;
+  const firstFocusRun = useRef(true);
   useEffect(() => {
-    if (firstHelpRun.current) {
-      firstHelpRun.current = false;
+    if (draftOpen) {
+      const draftEl = document.querySelector('.boon-sheet');
+      if (draftEl && !draftEl.contains(document.activeElement)) {
+        document.querySelector<HTMLButtonElement>('.boon-sheet .boon-card')?.focus();
+      }
       return;
     }
-    const selector = showHelp ? '.hud-sheet .icon-btn' : 'button[aria-label="How to play"]';
-    document.querySelector<HTMLButtonElement>(selector)?.focus();
-  }, [showHelp]);
+    if (firstFocusRun.current) {
+      firstFocusRun.current = false;
+      return;
+    }
+    if (sheet === 'help') {
+      document.querySelector<HTMLButtonElement>('.help-overlay .hud-sheet-head .icon-btn')?.focus();
+    } else if (sheet === 'intel') {
+      document.querySelector<HTMLButtonElement>('.intel-sheet .icon-btn')?.focus();
+    } else if (snap.paused) {
+      // Back on the pause panel after a sheet closed: land on a control inside it.
+      document.querySelector<HTMLButtonElement>('.pause-utility .btn')?.focus();
+    }
+  }, [draftOpen, sheet, snap.paused]);
 
   const selectBuild = useCallback(
     (type: TowerId) => {
@@ -171,18 +196,28 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
       });
   }, [audio]);
 
-  const openHelp = useCallback(() => {
-    helpWasPaused.current = game.paused;
-    if (game.phase !== 'won' && game.phase !== 'lost') game.paused = true;
-    setShowHelp(true);
+  // One owner for the two paused sheets (Help and Day intel): both pause the run
+  // and restore the previous pause state when they close.
+  const openSheet = useCallback(
+    (kind: 'help' | 'intel') => {
+      sheetWasPaused.current = game.paused;
+      if (game.phase !== 'won' && game.phase !== 'lost') game.paused = true;
+      setSheet(kind);
+      audio.play('click');
+      refresh();
+    },
+    [game, audio, refresh],
+  );
+
+  const closeSheet = useCallback(() => {
+    setSheet(null);
+    if (!sheetWasPaused.current && game.phase !== 'won' && game.phase !== 'lost') game.paused = false;
     audio.play('click');
     refresh();
   }, [game, audio, refresh]);
 
-  const closeHelp = useCallback(() => {
-    setShowHelp(false);
-    if (!helpWasPaused.current && game.phase !== 'won' && game.phase !== 'lost') game.paused = false;
-    audio.play('click');
+  const skipBoon = useCallback(() => {
+    if (game.skipBoon()) audio.play('click');
     refresh();
   }, [game, audio, refresh]);
 
@@ -208,10 +243,10 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
       const ended = game.phase === 'won' || game.phase === 'lost';
       // A full-screen sheet or result owns the keyboard. Never drive the
       // hidden battlefield from behind an opaque overlay.
-      if (showHelp) {
+      if (sheet) {
         if (key === 'escape') {
           event.preventDefault();
-          closeHelp();
+          closeSheet();
         }
         return;
       }
@@ -223,6 +258,20 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
         }
         return;
       }
+      // The dawn boon draft is a modal too: send no gameplay shortcut to the
+      // battlefield behind it, and keep Tab cycling inside the draft.
+      if (game.phase === 'prep' && game.boonChoices.length > 0) {
+        if (key === 'tab') {
+          const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('.boon-sheet button:not(:disabled)'));
+          if (buttons.length > 0) {
+            event.preventDefault();
+            const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+            const next = at === -1 ? (event.shiftKey ? buttons.length - 1 : 0) : (at + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length;
+            buttons[next].focus();
+          }
+        }
+        return;
+      }
       if (key === ' ' || key === 'p') {
         event.preventDefault();
         togglePause();
@@ -230,7 +279,7 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
         cancelModes();
       } else if (key === 'h' || key === '?') {
         event.preventDefault();
-        openHelp();
+        openSheet('help');
       } else if (key === 'u' || key === 's') {
         const uid = game.selectedUid;
         if (uid !== null) {
@@ -251,7 +300,7 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [cancelModes, closeHelp, game, openHelp, refresh, selectBuild, showHelp, toggleFullscreen, togglePause]);
+  }, [cancelModes, closeSheet, game, openSheet, refresh, selectBuild, sheet, toggleFullscreen, togglePause]);
 
   // Pointer clicks must not leave focus on a HUD button, or Space would press
   // that button again instead of pausing. Keyboard (Tab) focus is untouched.
@@ -390,13 +439,11 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
         fullscreen={fullscreen}
         onPause={togglePause}
         onOpenMenu={openPause}
-        onHelp={openHelp}
         onSpeed={(speed) => {
           game.setSpeed(speed);
           audio.play('click');
           refresh();
         }}
-        onFullscreen={toggleFullscreen}
       />
 
       <div className="camera-rail" role="group" aria-label="Battlefield camera">
@@ -426,36 +473,46 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
 
       {fsNote && <div className="game-toast">{fsNote}</div>}
 
-      <SkyDial snap={snap} />
-
       {snap.boss && <BossBar boss={snap.boss} />}
 
-      {!snap.paused && !endPhase && snap.phase === 'prep' && snap.boonChoices.length > 0 && (
-        <div className="boon-draft" role="group" aria-label="Choose a Rift Boon">
-          <div className="boon-draft-head">
-            <span className="eyebrow">Rift Boons</span>
-            <span className="boon-draft-sub">Take one blessing before the next day</span>
-          </div>
-          <div className="boon-cards">
-            {snap.boonChoices.map((b) => (
-              <button
-                key={b.id}
-                className={`boon-card rarity-${b.rarity}`}
-                onClick={() => {
-                  audio.unlock();
-                  if (game.pickBoon(b.id)) audio.play('boon');
-                  refresh();
-                }}
-              >
-                <span className="boon-card-icon">
-                  <Icon name={b.icon} size={19} />
-                </span>
-                <span className="boon-card-copy">
-                  <strong>{b.name}</strong>
-                  <span>{b.blurb}</span>
-                </span>
-              </button>
-            ))}
+      {!snap.paused && !endPhase && sheet === null && snap.phase === 'prep' && snap.boonChoices.length > 0 && (
+        <div className="overlay boon-overlay">
+          <div className="boon-sheet panel ornate" role="dialog" aria-modal="true" aria-label="Choose a Rift Boon">
+            <div className="boon-sheet-head">
+              <span className="eyebrow">Dawn of day {Math.min(snap.maxWaves, snap.wave + 1)}</span>
+              <h2>Choose a Rift Boon</h2>
+              <p>One free blessing shapes the whole run. Dawn waits for your choice.</p>
+            </div>
+            <div className="boon-list">
+              {snap.boonChoices.map((b) => (
+                <button
+                  key={b.id}
+                  className={`boon-card rarity-${b.rarity}`}
+                  onClick={() => {
+                    audio.unlock();
+                    if (game.pickBoon(b.id)) audio.play('boon');
+                    refresh();
+                  }}
+                >
+                  <span className="boon-card-icon">
+                    <Icon name={b.icon} size={22} />
+                  </span>
+                  <span className="boon-card-copy">
+                    <span className="boon-card-top">
+                      <strong>{b.name}</strong>
+                      <em className="boon-rarity">{b.rarity}</em>
+                    </span>
+                    <span className="boon-card-blurb">{b.blurb}</span>
+                  </span>
+                  <span className="boon-card-go" aria-hidden="true">
+                    <Icon name="chevronRight" size={18} />
+                  </span>
+                </button>
+              ))}
+            </div>
+            <button className="boon-skip" onClick={skipBoon}>
+              Skip the boon
+            </button>
           </div>
         </div>
       )}
@@ -471,41 +528,11 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
         </div>
       )}
 
-      <div className="wave-preview panel">
-        <div className="wave-preview-head">
-          <span className="eyebrow">{snap.nextWave ? 'Next day' : 'Final stand'}</span>
-          {snap.nextWave && <span className="wave-preview-name">{snap.nextWave.name}</span>}
-        </div>
-        {snap.nextWave ? (
-          <div className="enemy-chips">
-            {snap.nextWave.groups.map((g) => (
-              <span className={`enemy-chip${g.type === 'boss' ? ' boss' : ''}`} key={g.type} title={ENEMIES[g.type].name}>
-                <EnemyIcon type={g.type} className="enemy-chip-icon" />
-                <span className="enemy-chip-count">{g.count}</span>
-              </span>
-            ))}
-          </div>
-        ) : (
-          <p className="wave-preview-empty">The rift is silent.</p>
-        )}
-        {snap.nextWave2 && (
-          <div className="wave-preview-next">
-            <span className="eyebrow">Then · {snap.nextWave2.name}</span>
-            <div className="enemy-chips small">
-              {snap.nextWave2.groups.map((g) => (
-                <span className={`enemy-chip${g.type === 'boss' ? ' boss' : ''}`} key={g.type} title={ENEMIES[g.type].name}>
-                  <EnemyIcon type={g.type} className="enemy-chip-icon" />
-                  <span className="enemy-chip-count">{g.count}</span>
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
+      <DayPreview snap={snap} onOpen={() => openSheet('intel')} />
 
       <div className="notices" role="status" aria-live="polite">
         {snap.notices
-          .slice(-3)
+          .slice(-2)
           .reverse()
           .map((n) => (
             <div key={n.id} className={`notice ${n.kind}`}>
@@ -603,7 +630,11 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
         />
       </div>
 
-      {showHelp && (
+      {sheet === 'intel' && (
+        <IntelSheet snap={snap} map={map} onClose={closeSheet} />
+      )}
+
+      {sheet === 'help' && (
         <div className="overlay help-overlay">
           <div className="hud-sheet panel ornate" role="dialog" aria-modal="true" aria-label="How to play">
             <header className="hud-sheet-head">
@@ -611,7 +642,7 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
                 <span className="eyebrow">Field manual</span>
                 <h2>How to play</h2>
               </div>
-              <button className="icon-btn small" onClick={closeHelp} aria-label="Close help">
+              <button className="icon-btn small" onClick={closeSheet} aria-label="Close help">
                 <Icon name="close" size={16} />
               </button>
             </header>
@@ -622,7 +653,7 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
         </div>
       )}
 
-      {snap.paused && !endPhase && !showHelp && (
+      {snap.paused && !endPhase && sheet === null && (
         <PauseOverlay
           settings={save.settings}
           boons={snap.boons}
@@ -630,6 +661,8 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
           onResume={togglePause}
           onRestart={onRetry}
           onMenu={onExit}
+          onHelp={() => openSheet('help')}
+          onFullscreen={toggleFullscreen}
         />
       )}
 
@@ -651,42 +684,42 @@ function TopHud({
   onPause,
   onOpenMenu,
   onSpeed,
-  onFullscreen,
-  onHelp,
 }: {
   snap: GameSnapshot;
   fullscreen: boolean;
   onPause: () => void;
   onOpenMenu: () => void;
   onSpeed: (speed: number) => void;
-  onFullscreen: () => void;
-  onHelp: () => void;
 }) {
   const displayWave = Math.min(snap.maxWaves, snap.waveActive ? snap.wave : snap.wave + 1);
   const corePct = Math.max(0, (snap.coreHp / snap.coreMax) * 100);
   return (
     <div className="hud-top">
-      <div className="hud-chips">
-        <div className="hud-chip core-chip" title="Core integrity">
-          <Icon name="heart" size={17} />
-          <div className="hud-chip-text">
-            <span className={`hud-value${snap.coreHp <= 5 ? ' danger' : ''}`}>
-              {snap.coreHp}
-              <em>/{snap.coreMax}</em>
-            </span>
-            <span className="hud-label">Core</span>
+      <div className="hud-row hud-row-main">
+        <div className="hud-chips">
+          <div className="hud-chip core-chip" title="Core integrity">
+            <Icon name="heart" size={17} />
+            <div className="hud-chip-text">
+              <span className={`hud-value${snap.coreHp <= 5 ? ' danger' : ''}`}>
+                {snap.coreHp}
+                <em>/{snap.coreMax}</em>
+              </span>
+              <span className="hud-label">Core</span>
+            </div>
+            <div className="core-track" aria-hidden="true">
+              <span style={{ width: `${corePct}%` }} />
+            </div>
           </div>
-          <div className="core-track" aria-hidden="true">
-            <span style={{ width: `${corePct}%` }} />
-          </div>
-        </div>
 
-        <div className="hud-chip credit-chip" title="Credits">
-          <Icon name="coin" size={17} />
-          <div className="hud-chip-text">
-            <span className="hud-value">{snap.credits}</span>
-            <span className="hud-label">Credits</span>
+          <div className="hud-chip credit-chip" title="Credits">
+            <Icon name="coin" size={17} />
+            <div className="hud-chip-text">
+              <span className="hud-value">{snap.credits}</span>
+              <span className="hud-label">Credits</span>
+            </div>
           </div>
+
+          {snap.waveActive && snap.fury.streak >= 2 && <FuryChip fury={snap.fury} />}
         </div>
 
         <div className="wave-chip day-chip" title="Day">
@@ -696,7 +729,7 @@ function TopHud({
         </div>
       </div>
 
-      <div className="hud-tools">
+      <div className="hud-row hud-row-tools">
         <div className="speed-group" role="group" aria-label="Game speed">
           <button className={snap.speed === 1 ? 'active' : ''} onClick={() => onSpeed(1)} aria-pressed={snap.speed === 1}>
             1×
@@ -710,20 +743,39 @@ function TopHud({
             </button>
           )}
         </div>
-        <button className="icon-btn" onClick={onPause} aria-label={snap.paused ? 'Resume game' : 'Pause game'}>
-          <Icon name={snap.paused ? 'play' : 'pause'} />
-        </button>
-        <button className="icon-btn" onClick={onHelp} aria-label="How to play" title="How to play (H)">
-          <Icon name="help" />
-        </button>
-        <button className="icon-btn" onClick={onFullscreen} aria-label="Toggle fullscreen" title="Full screen (F)">
-          <Icon name="fullscreen" />
-        </button>
-        <button className="icon-btn" onClick={onOpenMenu} aria-label="Open menu">
-          <Icon name="menu" />
-        </button>
+        <SkyDial snap={snap} />
+        <div className="hud-actions">
+          <button className="icon-btn" onClick={onPause} aria-label={snap.paused ? 'Resume game' : 'Pause game'}>
+            <Icon name={snap.paused ? 'play' : 'pause'} />
+          </button>
+          <button className="icon-btn" onClick={onOpenMenu} aria-label="Open menu">
+            <Icon name="menu" />
+          </button>
+        </div>
       </div>
       <span className="sr-only">{fullscreen ? 'Fullscreen active' : 'Windowed'}</span>
+    </div>
+  );
+}
+
+function FuryChip({ fury }: { fury: GameSnapshot['fury'] }) {
+  const pct = Math.max(0, Math.min(1, fury.timer / fury.window));
+  const left = Math.max(0, fury.next - fury.streak);
+  return (
+    <div
+      className="hud-chip fury-chip"
+      role="status"
+      title={`Rift Fury: ${fury.streak} kills in a row. ${left} more for bonus credits.`}
+      aria-label={`Rift Fury streak ${fury.streak}. ${left} more kills for a bonus.`}
+    >
+      <Icon name="flame" size={17} />
+      <div className="hud-chip-text">
+        <span className="hud-value">×{fury.streak}</span>
+        <span className="hud-label">Fury</span>
+      </div>
+      <span className="fury-timer" aria-hidden="true">
+        <i style={{ width: `${pct * 100}%` }} />
+      </span>
     </div>
   );
 }
@@ -751,7 +803,7 @@ function SkyDial({ snap }: { snap: GameSnapshot }) {
               const def = BOONS_BY_ID[id];
               return def ? (
                 <span key={`${id}-${i}`} className={`sky-boon rarity-${def.rarity}`} title={`${def.name}: ${def.blurb}`}>
-                  <Icon name={def.icon} size={11} />
+                  <Icon name={def.icon} size={12} />
                 </span>
               ) : null;
             })}
@@ -761,6 +813,136 @@ function SkyDial({ snap }: { snap: GameSnapshot }) {
       <span className="sky-dial-track" aria-hidden="true">
         <i style={{ width: `${pct}%` }} />
       </span>
+    </div>
+  );
+}
+
+/** Next-day summary card. Tap it to open the full enemy intel sheet. */
+function DayPreview({ snap, onOpen }: { snap: GameSnapshot; onOpen: () => void }) {
+  // On the final day there is no next day left: show the boss day that is live now.
+  const live = !snap.nextWave && !!snap.activeWave;
+  const next = snap.nextWave ?? snap.activeWave;
+  return (
+    <div className="wave-preview panel">
+      <button className="wp-main" onClick={onOpen} aria-label={next ? `Open day intel for ${next.name}` : 'Open day intel'}>
+        <span className="wave-preview-head">
+          <span className="eyebrow">{next ? (live ? 'Final day · Live' : 'Next day') : 'Final stand'}</span>
+          <span className="wp-intel-hint">
+            <Icon name="eye" size={13} /> Intel
+          </span>
+        </span>
+        {next ? (
+          <>
+            <span className="wave-preview-name">{next.name}</span>
+            <span className="enemy-chips">
+              {next.groups.map((g) => (
+                <span className={`enemy-chip${g.type === 'boss' ? ' boss' : ''}`} key={g.type} title={ENEMIES[g.type].name}>
+                  <EnemyIcon type={g.type} className="enemy-chip-icon" />
+                  <span className="enemy-chip-count">{g.count}</span>
+                </span>
+              ))}
+            </span>
+          </>
+        ) : (
+          <span className="wave-preview-empty">The rift is silent.</span>
+        )}
+      </button>
+      {snap.nextWave2 && (
+        <div className="wave-preview-next">
+          <span className="eyebrow">Then · {snap.nextWave2.name}</span>
+          <span className="enemy-chips small">
+            {snap.nextWave2.groups.map((g) => (
+              <span className={`enemy-chip${g.type === 'boss' ? ' boss' : ''}`} key={g.type} title={ENEMIES[g.type].name}>
+                <EnemyIcon type={g.type} className="enemy-chip-icon" />
+                <span className="enemy-chip-count">{g.count}</span>
+              </span>
+            ))}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Field guide for the coming day: enemy health, armour, speed and reward. */
+function IntelSheet({ snap, map, onClose }: { snap: GameSnapshot; map: MapDef; onClose: () => void }) {
+  const live = !snap.nextWave && !!snap.activeWave;
+  const days = [snap.nextWave ?? snap.activeWave, snap.nextWave ? snap.nextWave2 : null].filter(
+    (d): d is NonNullable<GameSnapshot['nextWave']> => d !== null,
+  );
+  return (
+    <div className="overlay intel-overlay">
+      <div className="intel-sheet panel ornate" role="dialog" aria-modal="true" aria-label="Day intel">
+        <header className="intel-head">
+          <div>
+            <span className="eyebrow">Day intel</span>
+            <h2>{days.length > 0 ? `Day ${days[0].index} · ${days[0].name}` : 'The rift is silent'}</h2>
+          </div>
+          <button className="icon-btn small" onClick={onClose} aria-label="Close day intel">
+            <Icon name="close" size={16} />
+          </button>
+        </header>
+        <div className="intel-scroll">
+          {days.length === 0 && <p className="intel-empty">No enemies remain. The core is safe.</p>}
+          {days.map((day, i) => (
+            <section className="intel-day" key={day.index}>
+              <div className="intel-day-head">
+                <span className="eyebrow">
+                  {i === 0
+                    ? live
+                      ? 'On the road now'
+                      : day.boss
+                        ? 'Next · Final day'
+                        : 'Next day'
+                    : `Then · Day ${day.index}`}
+                </span>
+                <h3>{day.name}</h3>
+              </div>
+              <div className="intel-list">
+                {day.groups.map((g) => {
+                  const def = ENEMIES[g.type];
+                  const boss = g.type === 'boss';
+                  const stats = enemyPreviewStats(g.type, day.index, map);
+                  return (
+                    <article className={`intel-row${boss ? ' boss' : ''}`} key={g.type}>
+                      <span className="intel-icon">
+                        <EnemyIcon type={g.type} className="intel-enemy-icon" />
+                      </span>
+                      <div className="intel-copy">
+                        <div className="intel-name">
+                          <strong>{def.name}</strong>
+                          <span className="intel-count">×{g.count}</span>
+                        </div>
+                        <p>{def.blurb}</p>
+                        <div className="intel-stats">
+                          <span title="Health">
+                            <Icon name="heart" size={13} /> {stats.hp}
+                          </span>
+                          <span title="Armour">
+                            <Icon name="target" size={13} /> {stats.armor}
+                          </span>
+                          <span title="Speed in tiles per second">
+                            <Icon name="speed" size={13} /> {stats.speed.toFixed(2)}
+                          </span>
+                          <span title="Credits per kill">
+                            <Icon name="coin" size={13} /> {stats.reward}
+                          </span>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+          <p className="intel-foot">
+            Health, armour and speed are exact for this battlefield. Armour is taken off every small hit unless a tower pierces it.
+          </p>
+        </div>
+        <button className="btn btn-primary intel-close" onClick={onClose}>
+          Got it
+        </button>
+      </div>
     </div>
   );
 }
@@ -954,7 +1136,12 @@ function TowerPanel({
         {tower.upgrades.map((u) => (
           <div className="upgrade-card" key={u.branch}>
             <div className="upgrade-copy">
-              <span className="eyebrow">{u.branchName}</span>
+              <div className="upgrade-top">
+                <span className="eyebrow">{u.branchName}</span>
+                <span className="upgrade-dps" title="Damage per second: now, then after this upgrade">
+                  DPS {u.dps} <Icon name="chevronRight" size={10} /> <strong>{u.nextDps}</strong>
+                </span>
+              </div>
               <h3>{u.title}</h3>
               <p>{u.description}</p>
             </div>
@@ -1002,6 +1189,8 @@ function PauseOverlay({
   onResume,
   onRestart,
   onMenu,
+  onHelp,
+  onFullscreen,
 }: {
   settings: SaveData['settings'];
   boons: string[];
@@ -1009,6 +1198,8 @@ function PauseOverlay({
   onResume: () => void;
   onRestart: () => void;
   onMenu: () => void;
+  onHelp: () => void;
+  onFullscreen: () => void;
 }) {
   return (
     <div className="overlay pause-overlay">
@@ -1041,6 +1232,14 @@ function PauseOverlay({
           <button className="btn btn-ghost" onClick={onMenu}>
             Return to menu
           </button>
+          <div className="pause-utility">
+            <button className="btn btn-small" onClick={onHelp}>
+              <Icon name="book" size={15} /> How to play
+            </button>
+            <button className="btn btn-small" onClick={onFullscreen}>
+              <Icon name="fullscreen" size={15} /> Full screen
+            </button>
+          </div>
         </div>
         <div className="settings-block">
           <label className="volume-row">

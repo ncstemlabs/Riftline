@@ -4,7 +4,7 @@ import { Icon } from './icons';
 const STEPS: { title: string; body: string }[] = [
   {
     title: 'Study the road',
-    body: 'The rift opens at the portal and pours along the road to your Core. Enemies walk that road, so towers built beside it cover the most ground.',
+    body: 'The rift opens at the portal and pours along the road to your Core. Arrow marks on the road point the way. Tap the Next day card at any time for full enemy intel: health, armour, speed and reward.',
   },
   {
     title: 'Build on stone pads',
@@ -24,7 +24,7 @@ const STEPS: { title: string; body: string }[] = [
   },
   {
     title: 'Take a Rift Boon',
-    body: 'At the start of every day, choose one free blessing. Boons bend the whole run — more damage, richer kills, longer range, or a lantern that cancels the night rush.',
+    body: 'At the start of every day, choose one free blessing. Dawn waits while you decide, so take your time. Boons bend the whole run — more damage, richer kills, longer range, or a lantern that cancels the night rush.',
   },
   {
     title: 'Claim supply caches',
@@ -39,6 +39,10 @@ const STEPS: { title: string; body: string }[] = [
     body: 'Every kill charges the core. At full charge press Q, then tap the battlefield to open a slow field. Save it for the moment the road fills up.',
   },
   {
+    title: 'Keep the Rift Fury',
+    body: 'Defeat enemies in quick succession to build a Rift Fury streak. Every sixth kill in one streak pays bonus credits. Slow waves let the streak fade; a strong defence turns kills into a gold rush.',
+  },
+  {
     title: 'Spend Rift Shards',
     body: 'Each run pays Rift Shards. Spend them in Tower collection on permanent attunements: more starting credits, better salvage, even richer boons, and 3× speed.',
   },
@@ -51,6 +55,8 @@ const TIPS: string[] = [
   'A Shieldbearer softens hits for its neighbours. Kill it first, or pierce armour with Sharpshooter.',
   'Sell a tower at any time to get most of its cost back. Rebuilding is a valid strategy, not a mistake.',
   'Drag the battlefield to pan and tap the minimap to jump anywhere. The whole island is far larger than one screen.',
+  'Empty stone pads show a soft gold ring. Select a tower, then tap a pad to build. Hold still over a pad with a mouse for a range preview.',
+  'Rift Fury pays every six kills in one streak. Build a Frostwell or a Bombard in a tight bend to keep the streak alive.',
   'The Rift Guardian shields, summons adds and speeds up at two thirds and one third health. Keep the pulse for its final phase.',
 ];
 
@@ -112,15 +118,15 @@ export function HowToPlayContent({ compact = false }: { compact?: boolean }) {
               </div>
               <div>
                 <dt>Space</dt>
-                <dd>Pause</dd>
+                <dd>Pause · the pause panel holds Help and Full screen</dd>
               </div>
               <div>
                 <dt>U / S</dt>
                 <dd>Upgrade / sell the open tower</dd>
               </div>
               <div>
-                <dt>F</dt>
-                <dd>Full screen</dd>
+                <dt>F / H</dt>
+                <dd>Full screen / Help</dd>
               </div>
               <div>
                 <dt>Esc</dt>

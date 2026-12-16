@@ -1,6 +1,6 @@
 // Headless validation: map layout, combat mechanics, and full 12-wave playthroughs.
 
-import { BOONS, ENEMIES, GAME, TOWERS, towerStats, type TowerId } from '../src/game/config';
+import { BOONS, ENEMIES, GAME, TOWERS, enemyPreviewStats, towerStats, type TowerId } from '../src/game/config';
 import { MAPS } from '../src/game/maps';
 import { Game } from '../src/game/sim';
 import { closestOnTrack, dist, distToPolyline, sampleTrack } from '../src/game/geom';
@@ -71,6 +71,13 @@ function mechanicsTests(): void {
   check('cannot place on an occupied pad', game.placeTower(0, 'ranger') === false);
   const tower = game.towers[0];
   const baseStats = { ...tower.stats };
+  game.selectTower(tower.uid);
+  const selView = game.snapshot().selected;
+  check(
+    'upgrade cards preview a higher DPS',
+    !!selView && selView.upgrades.length === 2 && selView.upgrades.every((u) => u.nextDps > u.dps),
+    selView ? `${selView.upgrades[0].dps} -> ${selView.upgrades[0].nextDps}` : 'no selection',
+  );
   game.credits = 5000;
   check('branch upgrade succeeds', game.upgradeTower(tower.uid, 'A'));
   check('upgrade changes combat stats', tower.stats.damage > baseStats.damage);
@@ -340,6 +347,99 @@ function cycleTests(): void {
   lantern.pickBoon('lantern');
   lantern.light = 0.05;
   check('Night Lantern boon cancels the night rush', lantern.nightBoost === 0);
+
+  // Dawn holds while a boon is on offer, then resumes.
+  const wait = new Game(map);
+  const prepStart = wait.prepRemaining;
+  for (let i = 0; i < 40; i++) wait.update(0.05);
+  check('dawn waits for the boon choice', Math.abs(wait.prepRemaining - prepStart) < 1e-9, `${wait.prepRemaining.toFixed(1)}s held`);
+  wait.boonChoices = BOONS.filter((b) => b.id === 'farsight');
+  const skipped = wait.skipBoon();
+  check(
+    'skipping the boon clears the draft with a notice',
+    skipped && wait.boonChoices.length === 0 && wait.skipBoon() === false && wait.notices.some((n) => n.text.includes('Boon skipped')),
+  );
+  for (let i = 0; i < 20; i++) wait.update(0.05);
+  check('the dawn countdown resumes after a skip', wait.prepRemaining < prepStart - 0.9, `${wait.prepRemaining.toFixed(1)}s`);
+  const afterPick = new Game(map);
+  afterPick.boonChoices = BOONS.filter((b) => b.id === 'farsight');
+  afterPick.pickBoon('farsight');
+  for (let i = 0; i < 20; i++) afterPick.update(0.05);
+  check(
+    'the dawn countdown resumes after a boon is taken',
+    afterPick.prepRemaining < GAME.preWaveTime - 0.9,
+    `${afterPick.prepRemaining.toFixed(1)}s`,
+  );
+
+  // Rift Fury kill streak.
+  const fg = new Game(map);
+  fg.placeTower(0, 'ranger');
+  const ft = fg.towers[0];
+  ft.stats = { ...ft.stats, damage: 99999, range: 99, fireRate: 12 };
+  fg.startWave(false);
+  let furyPeak = 0;
+  let furyNote = false;
+  let midNext = 0;
+  for (let i = 0; i < 160; i++) {
+    fg.update(0.05);
+    furyPeak = Math.max(furyPeak, fg.fury);
+    if (fg.notices.some((n) => n.text.includes('Rift Fury'))) furyNote = true;
+    if (fg.fury >= 6 && midNext === 0) midNext = fg.snapshot().fury.next;
+  }
+  const furyBase = 8 * Math.round(15 * map.rewardMod);
+  const furyBonus = Math.round((GAME.furyRewardBase + GAME.furyRewardPerDay) * map.rewardMod);
+  check('kills in a row build Rift Fury and pay a bonus', furyPeak >= 6 && furyNote, `peak ×${furyPeak}`);
+  check(
+    'the Rift Fury bonus lands in the credit total',
+    fg.stats.creditsEarned >= furyBase + furyBonus,
+    `${fg.stats.creditsEarned} earned vs ${furyBase} kill rewards`,
+  );
+  check(
+    'the fury snapshot feeds the HUD',
+    fg.snapshot().fury.best >= 6 &&
+      fg.snapshot().fury.window === GAME.furyWindow &&
+      midNext === GAME.furyStep * 2,
+    `best ×${fg.snapshot().fury.best}, next milestone at ×${midNext}`,
+  );
+  const fg2 = new Game(map);
+  fg2.fury = 5;
+  fg2.furyTimer = GAME.furyWindow;
+  for (let i = 0; i < 100; i++) fg2.update(0.05);
+  check('Rift Fury fades when no kills follow', fg2.fury === 0 && fg2.furyNext === GAME.furyStep, `fury ×${fg2.fury}`);
+
+  // Day Intel stats come from the same helper the spawner uses.
+  const ig = new Game(map);
+  ig.startWave(false);
+  ig.update(0.1);
+  const firstEnemy = ig.enemies[0];
+  const expectStats = firstEnemy ? enemyPreviewStats(firstEnemy.type, 1, map) : null;
+  check(
+    'day intel stats match the spawned enemy',
+    !!firstEnemy &&
+      !!expectStats &&
+      firstEnemy.hp === expectStats.hp &&
+      firstEnemy.armor === expectStats.armor &&
+      firstEnemy.reward === expectStats.reward &&
+      firstEnemy.speed === expectStats.speed,
+    firstEnemy && expectStats ? `${firstEnemy.type} hp ${firstEnemy.hp} armour ${firstEnemy.armor} reward ${firstEnemy.reward}` : 'no enemy spawned',
+  );
+  const fg3 = new Game(map);
+  fg3.wave = GAME.maxWaves - 1;
+  fg3.startWave(false);
+  fg3.update(0.1);
+  const bossSnap = fg3.snapshot();
+  const bossEnemy = fg3.enemies.find((e) => e.type === 'boss');
+  const bossExpect = enemyPreviewStats('boss', GAME.maxWaves, map);
+  check(
+    'the final day stays readable during the boss wave',
+    bossSnap.nextWave === null && bossSnap.activeWave?.boss === true && bossSnap.activeWave.index === GAME.maxWaves,
+    `active ${bossSnap.activeWave?.name ?? 'none'}`,
+  );
+  check(
+    'boss intel stats match the live boss',
+    !!bossEnemy && bossEnemy.hp === bossExpect.hp && bossEnemy.armor === bossExpect.armor && bossEnemy.reward === bossExpect.reward,
+    bossEnemy ? `hp ${bossEnemy.hp} armour ${bossEnemy.armor} reward ${bossEnemy.reward}` : 'boss not spawned',
+  );
 
   // Boons.
   const bg = new Game(map);

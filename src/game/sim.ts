@@ -9,8 +9,7 @@ import {
   TOWERS,
   TARGET_MODES,
   towerStats,
-  waveHpScale,
-  waveRewardScale,
+  enemyPreviewStats,
   MAX_TIER,
   type AttackKind,
   type BoonDef,
@@ -25,6 +24,7 @@ import {
   type WaveDef,
 } from './config';
 import { clamp, dist, rng, sampleTrack, smoothstep, type Vec } from './geom';
+import type { SfxName } from './audio';
 
 export interface Pad {
   index: number;
@@ -249,6 +249,9 @@ export interface SelectedTowerView {
     cost: number;
     description: string;
     canAfford: boolean;
+    /** DPS before and after this upgrade, with boons applied. */
+    dps: number;
+    nextDps: number;
   }[];
 }
 
@@ -256,6 +259,13 @@ export interface WavePreviewGroup {
   type: EnemyId;
   name: string;
   count: number;
+}
+
+export interface WavePreview {
+  index: number;
+  name: string;
+  boss: boolean;
+  groups: WavePreviewGroup[];
 }
 
 export interface GameSnapshot {
@@ -272,7 +282,9 @@ export interface GameSnapshot {
   waveActive: boolean;
   prepRemaining: number;
   earlyBonus: number;
-  nextWave: { index: number; name: string; boss: boolean; groups: WavePreviewGroup[] } | null;
+  nextWave: WavePreview | null;
+  /** The wave currently on the road (only used by the HUD once it is the final day). */
+  activeWave: WavePreview | null;
   buildType: TowerId | null;
   selected: SelectedTowerView | null;
   pulse: { charge: number; max: number; ready: boolean; armed: boolean };
@@ -286,7 +298,7 @@ export interface GameSnapshot {
   aliveEnemies: number;
   queuedEnemies: number;
   maxSpeed: number;
-  nextWave2: { index: number; name: string; boss: boolean; groups: WavePreviewGroup[] } | null;
+  nextWave2: WavePreview | null;
   /** 1 = high noon, 0 = deep night. Drives the sky and enemy speed. */
   light: number;
   dayPhase: 'morning' | 'day' | 'dusk' | 'night';
@@ -295,6 +307,8 @@ export interface GameSnapshot {
   boons: string[];
   boonChoices: BoonDef[];
   caches: { id: number; x: number; y: number; kind: Cache['kind']; ttl: number; maxTtl: number }[];
+  /** Kill streak inside one day. */
+  fury: { streak: number; timer: number; window: number; next: number; best: number };
 }
 
 interface SpawnItem {
@@ -348,11 +362,15 @@ export class Game {
   boons: string[] = [];
   boonChoices: BoonDef[] = [];
   caches: Cache[] = [];
+  fury = 0;
+  furyTimer = 0;
+  furyNext: number = GAME.furyStep;
+  furyBest = 0;
 
   stats = { kills: 0, leaks: 0, resonance: 0, creditsEarned: 0, towers: 0, damage: 0, pulseUses: 0 };
   result: MatchResult | null = null;
 
-  private audioQueue: string[] = [];
+  private audioQueue: SfxName[] = [];
   private spawnQueue: SpawnItem[] = [];
   private spawnIndex = 0;
   private waveElapsed = 0;
@@ -462,6 +480,46 @@ export class Game {
     this.fx.push({ kind: 'boon', x: this.map.core.x, y: this.map.core.y });
     this.audioQueue.push('pick');
     return true;
+  }
+
+  /** Leave the dawn draft untouched. The run goes on without a boon. */
+  skipBoon(): boolean {
+    if (this.phase === 'won' || this.phase === 'lost') return false;
+    if (this.boonChoices.length === 0) return false;
+    this.boonChoices = [];
+    this.notify('Boon skipped — no blessing this dawn', 'info');
+    return true;
+  }
+
+  /** A streak that runs out of time resets to zero. */
+  private breakFury(): void {
+    this.fury = 0;
+    this.furyTimer = 0;
+    this.furyNext = GAME.furyStep;
+  }
+
+  private addFury(e: Enemy): void {
+    this.fury += e.type === 'boss' ? 5 : 1;
+    this.furyTimer = GAME.furyWindow;
+    this.furyBest = Math.max(this.furyBest, this.fury);
+    while (this.fury >= this.furyNext) {
+      const bonus = Math.round((GAME.furyRewardBase + this.wave * GAME.furyRewardPerDay) * this.map.rewardMod);
+      this.addCredits(bonus);
+      this.furyNext += GAME.furyStep;
+      this.floaters.push({
+        x: e.pos.x,
+        y: e.pos.y,
+        z: 2.1,
+        text: `FURY ×${this.fury}  +${bonus}`,
+        color: '#ffb867',
+        ttl: 1.5,
+        maxTtl: 1.5,
+        size: 15,
+      });
+      this.notify(`Rift Fury ×${this.fury} · +${bonus} credits`, 'gold');
+      this.fx.push({ kind: 'resonance', x: e.pos.x, y: e.pos.y });
+      this.audioQueue.push('fury');
+    }
   }
 
   get dayDuration(): number {
@@ -939,10 +997,11 @@ export class Game {
     }
 
     if (this.phase === 'prep') {
-      if (this.prepRemaining > 0) {
+      // Dawn waits while a boon is on offer: pick one or skip it, and the countdown resumes.
+      if (this.boonChoices.length === 0 && this.prepRemaining > 0) {
         this.prepRemaining = Math.max(0, this.prepRemaining - dt);
       }
-      if (this.autoStart && this.prepRemaining <= 0) {
+      if (this.autoStart && this.boonChoices.length === 0 && this.prepRemaining <= 0) {
         this.startWave(false);
       }
     }
@@ -993,14 +1052,18 @@ export class Game {
     }
     this.shake = Math.max(0, this.shake - dt * 1.8);
     this.coreFlash = Math.max(0, this.coreFlash - dt * 1.1);
+    if (this.fury > 0) {
+      this.furyTimer -= dt;
+      if (this.furyTimer <= 0) this.breakFury();
+    }
     if (this.fx.length > 260) this.fx.splice(0, this.fx.length - 260);
   }
 
   private spawnEnemy(type: EnemyId, wave: number, atDist?: number): Enemy {
     const def = ENEMIES[type];
     const isBoss = type === 'boss';
-    const hpScale = isBoss ? this.map.hpMod : waveHpScale(wave) * this.map.hpMod;
-    const maxHp = Math.round(def.hp * hpScale);
+    const preview = enemyPreviewStats(type, wave, this.map);
+    const maxHp = preview.hp;
     const start = atDist ?? (type === 'sprinter' ? -this.rand() * 0.4 : -this.rand() * 0.2);
     const lane = isBoss ? 0 : (this.rand() - 0.5) * 0.46;
     const e: Enemy = {
@@ -1008,9 +1071,9 @@ export class Game {
       type,
       hp: maxHp,
       maxHp,
-      armor: Math.round(def.armor * (1 + 0.035 * (wave - 1))),
-      speed: def.speed,
-      reward: Math.round(def.reward * this.map.rewardMod * waveRewardScale(wave)),
+      armor: preview.armor,
+      speed: preview.speed,
+      reward: preview.reward,
       coreDamage: def.coreDamage,
       pulse: def.pulse,
       dist: start,
@@ -1691,6 +1754,7 @@ export class Game {
     e.reward = Math.round(e.reward * this.boon.credits);
     this.addCredits(e.reward);
     this.stats.kills += 1;
+    this.addFury(e);
     this.addPulseCharge(e.pulse * (this.options.pulseRate ?? 1) * this.boon.pulse);
     this.fx.push({ kind: 'death', x: e.pos.x, y: e.pos.y, enemy: e.type });
     this.audioQueue.push(e.type === 'boss' ? 'bossDeath' : 'death');
@@ -1751,6 +1815,7 @@ export class Game {
     this.projectiles = [];
     this.beams = [];
     this.caches = [];
+    this.breakFury();
     this.boonChoices = this.rollBoons(3);
     this.notify(`Day ${cleared} cleared  +${bonus} credits${interest > 0 ? `  +${interest} interest` : ''}`, 'good');
     this.announce(`Day ${cleared} cleared`, boss ? 'The Guardian is beaten. The rift closes.' : 'Night lifts. A new dawn, and a new boon.', false);
@@ -1796,7 +1861,7 @@ export class Game {
     };
   }
 
-  drainAudio(): string[] {
+  drainAudio(): SfxName[] {
     if (this.audioQueue.length === 0) return [];
     const out = this.audioQueue;
     this.audioQueue = [];
@@ -1814,9 +1879,14 @@ export class Game {
       const upgrades: SelectedTowerView['upgrades'] = [];
       if (selectedTower.tier < MAX_TIER) {
         const list = branch ? [branch] : def.branches;
+        const cur = selectedTower.stats;
+        const curDps = Math.round(cur.damage * cur.fireRate * cur.shots);
         for (const b of list) {
           const next = b.tiers[selectedTower.tier];
           if (!next) continue;
+          const base = towerStats(def, b.id, selectedTower.tier + 1);
+          const nextDamage = base.damage * this.boon.damage;
+          const nextRate = base.fireRate * this.boon.rate;
           upgrades.push({
             branch: b.id,
             branchName: b.name,
@@ -1824,6 +1894,8 @@ export class Game {
             cost: next.cost,
             description: next.description,
             canAfford: this.credits >= next.cost,
+            dps: curDps,
+            nextDps: Math.round(nextDamage * nextRate * base.shots),
           });
         }
       }
@@ -1844,7 +1916,14 @@ export class Game {
       };
     }
     const waveDef = this.nextWaveDef;
+    const activeDef = this.phase === 'wave' ? this.map.waves[this.wave - 1] ?? null : null;
     const wave2Def = this.options.waveIntel ? this.map.waves[this.wave + 1] ?? null : null;
+    const previewOf = (def: WaveDef): WavePreview => ({
+      index: def.index,
+      name: def.name,
+      boss: def.boss,
+      groups: this.previewGroups(def),
+    });
     const bossEnemy = this.enemies.find((e) => e.type === 'boss' && !e.dead) ?? null;
     return {
       phase: this.phase,
@@ -1860,14 +1939,8 @@ export class Game {
       waveActive: this.phase === 'wave',
       prepRemaining: this.prepRemaining,
       earlyBonus: this.earlyBonus,
-      nextWave: waveDef
-        ? {
-            index: waveDef.index,
-            name: waveDef.name,
-            boss: waveDef.boss,
-            groups: this.previewGroups(waveDef),
-          }
-        : null,
+      nextWave: waveDef ? previewOf(waveDef) : null,
+      activeWave: activeDef ? previewOf(activeDef) : null,
       buildType: this.buildType,
       selected,
       pulse: {
@@ -1911,14 +1984,14 @@ export class Game {
       boons: this.boons.slice(),
       boonChoices: this.boonChoices.map((b) => ({ ...b })),
       caches: this.caches.map((c) => ({ id: c.id, x: c.x, y: c.y, kind: c.kind, ttl: c.ttl, maxTtl: c.maxTtl })),
-      nextWave2: wave2Def
-        ? {
-            index: wave2Def.index,
-            name: wave2Def.name,
-            boss: wave2Def.boss,
-            groups: this.previewGroups(wave2Def),
-          }
-        : null,
+      nextWave2: wave2Def ? previewOf(wave2Def) : null,
+      fury: {
+        streak: this.fury,
+        timer: Math.max(0, this.furyTimer),
+        window: GAME.furyWindow,
+        next: this.furyNext,
+        best: this.furyBest,
+      },
     };
   }
 

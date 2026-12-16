@@ -22,6 +22,11 @@
   filter: brightness(0.55) saturate(0.9);
 }
 
+.app-stage .menu-backdrop {
+  inset: 0;
+  transform: none;
+}
+
 .app-stage .menu-backdrop canvas {
   animation: rlKenBurns 26s ease-in-out infinite alternate;
 }
@@ -36,6 +41,9 @@
 }
 
 .app-stage .menu-glow {
+  top: 0;
+  width: 100%;
+  height: 100%;
   background:
     radial-gradient(ellipse at 50% 40%, rgba(242, 200, 121, 0.22), rgba(242, 200, 121, 0) 62%),
     radial-gradient(ellipse at 80% 72%, rgba(95, 224, 192, 0.12), rgba(95, 224, 192, 0) 60%);
@@ -45,7 +53,7 @@
 
 .app-stage .brand-mark {
   gap: 6px;
-  font-size: 9.5px;
+  font-size: 11px;
   letter-spacing: 0.28em;
   color: rgba(242, 200, 121, 0.86);
 }
@@ -133,9 +141,9 @@
 }
 
 .app-stage .game-title {
-  font-size: 14.6cqw;
+  font-size: 13.5cqw;
   font-weight: 800;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.07em;
   line-height: 0.98;
   margin: 0 0 6px;
   background: linear-gradient(180deg, #fffaf0 6%, #ffe7ae 30%, #e9b45c 58%, #b9853a 76%, #ffe2a6 100%);
@@ -149,10 +157,10 @@
 }
 
 .app-stage .game-tagline {
-  font-size: 7.4px;
-  font-weight: 500;
-  letter-spacing: 0.26em;
-  color: rgba(226, 214, 190, 0.62);
+  font-size: 10.2px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  color: rgba(236, 224, 200, 0.82);
   margin: 0 0 4.2cqw;
 }
 
@@ -173,7 +181,7 @@
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.028));
   color: var(--text);
   font-family: var(--sans);
-  font-size: 12.5px;
+  font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.02em;
   text-transform: none;
@@ -228,7 +236,7 @@
   border-color: rgba(255, 240, 200, 0.92);
   color: #2b1a05;
   font-weight: 700;
-  font-size: 13px;
+  font-size: 14.5px;
   letter-spacing: 0.03em;
   background: linear-gradient(180deg, #fff0c4 0%, #f6c96c 44%, #de9f3e 100%);
   box-shadow:
@@ -269,9 +277,10 @@
 }
 
 .app-stage .menu-bf-text .eyebrow {
-  font-size: 6.6px;
-  letter-spacing: 0.2em;
-  color: rgba(242, 200, 121, 0.8);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  color: rgba(242, 200, 121, 0.9);
 }
 
 .app-stage .menu-bf-text strong {
@@ -283,22 +292,24 @@
 
 .app-stage .menu-bf-meta {
   gap: 6px;
-  font-size: 8.8px;
-  color: rgba(190, 204, 224, 0.8);
+  font-size: 10.5px;
+  color: rgba(204, 216, 234, 0.9);
 }
 
 .app-stage .menu-bf-best {
-  font-size: 8.8px;
-  color: rgba(190, 204, 224, 0.8);
+  font-size: 10.5px;
+  color: rgba(204, 216, 234, 0.9);
   gap: 3px;
 }
 
 .app-stage .menu-footer {
   bottom: 10px;
-  gap: 6px;
-  font-size: 7.2px;
-  letter-spacing: 0.08em;
-  color: rgba(176, 190, 214, 0.42);
+  flex-wrap: wrap;
+  row-gap: 2px;
+  gap: 4px 7px;
+  font-size: 9.4px;
+  letter-spacing: 0.04em;
+  color: rgba(188, 202, 224, 0.62);
 }
 
 /* ------------------------------------------------------------ sub screens */
@@ -322,9 +333,10 @@
 }
 
 .app-stage .screen-head .eyebrow {
-  font-size: 6.6px;
-  letter-spacing: 0.2em;
-  color: rgba(242, 200, 121, 0.82);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  color: rgba(242, 200, 121, 0.9);
 }
 
 .app-stage .screen-head-title h1 {
@@ -339,9 +351,10 @@
   color: transparent;
   text-shadow: none;
   filter: drop-shadow(0 6px 18px rgba(242, 190, 90, 0.28));
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: break-word;
 }
 
 .app-stage .btn.btn-back {
@@ -352,8 +365,8 @@
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03));
   color: var(--text);
   font-family: var(--sans);
-  font-size: 9.5px;
-  font-weight: 500;
+  font-size: 11.5px;
+  font-weight: 600;
   letter-spacing: 0.02em;
   text-transform: none;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
@@ -366,14 +379,14 @@
 
 .app-stage .shard-balance.compact {
   padding: 5px 9px 5px 7px;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .app-stage .screen-lede {
   margin-bottom: 13px;
-  font-size: 10.6px;
+  font-size: 12.2px;
   line-height: 1.55;
-  color: var(--muted);
+  color: #b8c6dc;
 }
 
 .app-stage .difficulty-pips {
@@ -449,8 +462,9 @@
   bottom: 8px;
   gap: 4px;
   padding: 4px 9px;
-  font-size: 8.3px;
-  letter-spacing: 0.04em;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
   color: #f4eee0;
   background: rgba(5, 10, 20, 0.74);
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -480,9 +494,9 @@
 
 .app-stage .map-copy p {
   min-height: 0;
-  font-size: 10.2px;
+  font-size: 11.6px;
   line-height: 1.5;
-  color: var(--muted);
+  color: #b8c6dc;
 }
 
 .app-stage .map-meta {
@@ -490,8 +504,8 @@
   margin-top: 9px;
   padding-top: 8px;
   border-top: 1px solid rgba(255, 255, 255, 0.07);
-  font-size: 8.6px;
-  color: var(--muted);
+  font-size: 10.2px;
+  color: #b8c6dc;
 }
 
 .app-stage .map-meta > span:not(.stars) {
@@ -513,14 +527,14 @@
 }
 
 .app-stage .map-diff-label {
-  font-size: 8.4px;
+  font-size: 10px;
   letter-spacing: 0.02em;
-  color: rgba(166, 182, 206, 0.78);
+  color: rgba(186, 200, 222, 0.88);
 }
 
 .app-stage .map-footer .btn.btn-small {
-  padding: 7px 13px;
-  font-size: 9.8px;
+  padding: 8px 15px;
+  font-size: 11.2px;
   font-family: var(--sans);
   letter-spacing: 0.03em;
   text-transform: none;
@@ -577,9 +591,10 @@
 }
 
 .app-stage .collection-copy .eyebrow {
-  font-size: 6.4px;
-  letter-spacing: 0.2em;
-  color: rgba(242, 200, 121, 0.8);
+  font-size: 8.8px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  color: rgba(242, 200, 121, 0.9);
 }
 
 .app-stage .collection-card h2 {
@@ -592,21 +607,22 @@
 
 .app-stage .collection-blurb {
   min-height: 0;
-  font-size: 9.6px;
+  font-size: 11.4px;
   line-height: 1.48;
-  color: var(--muted);
+  color: #b8c6dc;
 }
 
 .app-stage .collection-cost {
   margin: 7px 0 7px;
   gap: 4px;
-  font-size: 9.8px;
+  font-size: 11.2px;
   color: var(--gold);
 }
 
 .app-stage .collection-unlocked {
-  font-size: 8.2px;
-  letter-spacing: 0.03em;
+  font-size: 9.8px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
   color: var(--jade);
 }
 
@@ -617,14 +633,14 @@
 }
 
 .app-stage .branch-row strong {
-  font-size: 9.8px;
+  font-size: 11.4px;
   font-weight: 600;
-  color: #f0e6d2;
+  color: #f4ebd8;
 }
 
 .app-stage .branch-row em {
-  font-size: 8.4px;
-  color: rgba(166, 182, 206, 0.7);
+  font-size: 10px;
+  color: rgba(182, 196, 218, 0.86);
 }
 
 .app-stage .branch-tier-dots span {
@@ -637,9 +653,9 @@
 .app-stage .collection-synergy {
   gap: 4px;
   margin-top: 7px;
-  font-size: 8.8px;
+  font-size: 10.4px;
   line-height: 1.45;
-  color: rgba(147, 236, 255, 0.7);
+  color: rgba(164, 238, 255, 0.86);
 }
 
 .app-stage .collection-synergy svg {
@@ -659,9 +675,10 @@
 }
 
 .app-stage .section-heading .eyebrow {
-  font-size: 6.4px;
-  letter-spacing: 0.2em;
-  color: rgba(95, 224, 192, 0.85);
+  font-size: 8.8px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  color: rgba(95, 224, 192, 0.95);
 }
 
 .app-stage .section-heading h2 {
@@ -673,10 +690,10 @@
 }
 
 .app-stage .section-heading p {
-  max-width: 140px;
-  font-size: 8.4px;
+  max-width: 150px;
+  font-size: 10.2px;
   line-height: 1.4;
-  color: rgba(166, 182, 206, 0.72);
+  color: rgba(182, 198, 220, 0.86);
 }
 
 .app-stage .attunement-grid {
@@ -727,7 +744,7 @@
 
 .app-stage .owned-tag {
   gap: 3px;
-  font-size: 8px;
+  font-size: 9.6px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -742,7 +759,7 @@
   background: linear-gradient(180deg, rgba(242, 200, 121, 0.18), rgba(242, 200, 121, 0.05));
   color: var(--gold-2);
   font-family: var(--sans);
-  font-size: 9.2px;
+  font-size: 10.8px;
   font-weight: 600;
   letter-spacing: 0.02em;
   text-transform: none;
@@ -753,7 +770,7 @@
 }
 
 .app-stage .attunement-card h3 {
-  font-size: 11.6px;
+  font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.02em;
   color: var(--text);
@@ -762,15 +779,15 @@
 }
 
 .app-stage .attunement-card p {
-  font-size: 9.2px;
+  font-size: 10.8px;
   line-height: 1.45;
-  color: var(--muted);
+  color: #b8c6dc;
 }
 
 .app-stage .attunement-locked {
   margin-top: 6px;
-  font-size: 8.2px;
-  color: rgba(255, 150, 130, 0.8);
+  font-size: 9.8px;
+  color: rgba(255, 166, 148, 0.9);
 }
 
 /* ---------------------------------------------------------------- settings */
@@ -812,8 +829,8 @@
 
 .app-stage .settings-card .volume-row {
   gap: 7px;
-  font-size: 9.8px;
-  color: rgba(206, 218, 236, 0.86);
+  font-size: 11.2px;
+  color: rgba(214, 226, 242, 0.92);
 }
 
 .app-stage .settings-card .volume-row > span {
@@ -827,27 +844,28 @@
 }
 
 .app-stage .volume-row em {
-  width: 34px;
-  font-size: 9px;
+  width: 38px;
+  font-size: 10.2px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--gold);
 }
 
 .app-stage .settings-card .btn.btn-small {
   align-self: flex-start;
-  padding: 6px 11px;
+  padding: 7px 12px;
   border-radius: 10px;
   font-family: var(--sans);
-  font-size: 9.6px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.02em;
   text-transform: none;
 }
 
 .app-stage .settings-note {
-  font-size: 8.8px;
+  font-size: 10.6px;
   line-height: 1.5;
-  color: rgba(166, 182, 206, 0.8);
+  color: rgba(186, 200, 222, 0.9);
 }
 
 .app-stage .settings-row {
@@ -855,15 +873,15 @@
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.07);
   background: rgba(255, 255, 255, 0.03);
-  font-size: 9.8px;
-  color: rgba(222, 228, 240, 0.9);
+  font-size: 11.2px;
+  color: rgba(228, 234, 244, 0.94);
 }
 
 .app-stage .help-list {
   gap: 7px;
-  font-size: 9.4px;
+  font-size: 10.8px;
   line-height: 1.5;
-  color: rgba(186, 200, 222, 0.86);
+  color: rgba(196, 210, 230, 0.92);
 }
 
 .app-stage .help-list li::before {
@@ -883,10 +901,10 @@
   margin-top: 2px;
   padding-top: 9px;
   border-top: 1px solid rgba(255, 255, 255, 0.07);
-  font-size: 8.2px;
+  font-size: 9.8px;
   line-height: 1.65;
   letter-spacing: 0.02em;
-  color: rgba(242, 200, 121, 0.62);
+  color: rgba(242, 200, 121, 0.8);
 }
 
 .app-stage .career-grid {
@@ -914,9 +932,9 @@
 .app-stage .career-grid span {
   display: block;
   margin-top: 2px;
-  font-size: 8.2px;
+  font-size: 9.8px;
   letter-spacing: 0.02em;
-  color: rgba(166, 182, 206, 0.8);
+  color: rgba(186, 200, 222, 0.9);
 }
 
 .app-stage .settings-danger {
@@ -926,23 +944,23 @@
 }
 
 .app-stage .settings-danger strong {
-  font-size: 10px;
+  font-size: 11.4px;
   font-weight: 600;
   color: #ffb9ac;
 }
 
 .app-stage .settings-danger p {
-  max-width: 190px;
-  font-size: 8.4px;
+  max-width: 200px;
+  font-size: 10.2px;
   line-height: 1.45;
-  color: rgba(166, 182, 206, 0.75);
+  color: rgba(182, 198, 220, 0.86);
 }
 
 .app-stage .settings-danger .btn.btn-danger {
-  padding: 6px 12px;
+  padding: 7px 13px;
   border-radius: 10px;
   font-family: var(--sans);
-  font-size: 9.4px;
+  font-size: 10.8px;
   font-weight: 600;
   letter-spacing: 0.03em;
   text-transform: none;
@@ -953,24 +971,24 @@
 
 .app-stage .settings-footnote {
   margin-top: 16px;
-  font-size: 8.4px;
+  font-size: 10px;
   letter-spacing: 0.02em;
-  color: rgba(166, 182, 206, 0.6);
+  color: rgba(180, 196, 220, 0.78);
 }
 
 /* -------------------------------------------------------------- how to play */
 
 .app-stage .howto {
   gap: 14px;
-  font-size: 10.4px;
-  color: rgba(226, 232, 244, 0.88);
+  font-size: 11.6px;
+  color: rgba(230, 236, 246, 0.92);
 }
 
 .app-stage .howto-intro p {
-  padding: 10px 12px;
-  font-size: 10.6px;
+  padding: 11px 13px;
+  font-size: 12px;
   line-height: 1.6;
-  color: rgba(232, 236, 246, 0.86);
+  color: rgba(236, 240, 248, 0.92);
   border-left: 2px solid var(--gold);
   border-radius: 4px 14px 14px 4px;
   background: linear-gradient(90deg, rgba(242, 200, 121, 0.13), rgba(242, 200, 121, 0.025));
@@ -990,7 +1008,7 @@
   height: 20px;
   border: 1px solid rgba(242, 200, 121, 0.48);
   background: linear-gradient(180deg, rgba(242, 200, 121, 0.18), rgba(242, 200, 121, 0.04));
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
   color: var(--gold-2);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
@@ -1017,16 +1035,16 @@
 }
 
 .app-stage .howto-step strong {
-  font-size: 10.6px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text);
 }
 
 .app-stage .howto-step p {
   margin-top: 2px;
-  font-size: 9.5px;
+  font-size: 11px;
   line-height: 1.52;
-  color: rgba(180, 196, 220, 0.86);
+  color: rgba(192, 206, 228, 0.92);
 }
 
 .app-stage .howto-controls {
@@ -1041,9 +1059,10 @@
 }
 
 .app-stage .howto-control-col .eyebrow {
-  font-size: 6.4px;
-  letter-spacing: 0.2em;
-  color: rgba(95, 224, 192, 0.85);
+  font-size: 8.8px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  color: rgba(95, 224, 192, 0.95);
 }
 
 .app-stage .howto-control-col dl {
@@ -1057,15 +1076,15 @@
 }
 
 .app-stage .howto-control-col dt {
-  font-size: 9.4px;
+  font-size: 10.8px;
   font-weight: 600;
   letter-spacing: 0.03em;
   color: var(--gold);
 }
 
 .app-stage .howto-control-col dd {
-  font-size: 9.2px;
-  color: rgba(180, 196, 220, 0.82);
+  font-size: 10.6px;
+  color: rgba(192, 206, 228, 0.9);
 }
 
 .app-stage .howto-roster {
@@ -1086,15 +1105,15 @@
 
 .app-stage .howto-roster-row strong {
   gap: 6px;
-  font-size: 10.6px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text);
 }
 
 .app-stage .howto-roster-row strong em {
-  font-size: 7.8px;
-  letter-spacing: 0.14em;
-  color: rgba(166, 182, 206, 0.65);
+  font-size: 9.2px;
+  letter-spacing: 0.12em;
+  color: rgba(182, 198, 220, 0.8);
 }
 
 .app-stage .howto-roster-row.boss strong {
@@ -1103,24 +1122,24 @@
 
 .app-stage .howto-cost {
   gap: 3px;
-  font-size: 8.4px;
+  font-size: 9.6px;
   font-weight: 600;
   color: var(--gold);
 }
 
 .app-stage .howto-roster-row p {
   margin-top: 2px;
-  font-size: 9.4px;
+  font-size: 10.8px;
   line-height: 1.48;
-  color: rgba(180, 196, 220, 0.82);
+  color: rgba(192, 206, 228, 0.9);
 }
 
 .app-stage .howto-tips {
   gap: 6px;
   padding-left: 15px;
-  font-size: 9.5px;
+  font-size: 10.8px;
   line-height: 1.52;
-  color: rgba(190, 204, 224, 0.86);
+  color: rgba(200, 214, 234, 0.92);
 }
 
 .app-stage .howto-tips li::marker {
@@ -1139,7 +1158,7 @@
 
 .app-stage .overlay .btn {
   font-family: var(--sans);
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 600;
   letter-spacing: 0.02em;
   text-transform: none;
@@ -1149,7 +1168,7 @@
 
 .app-stage .overlay .btn.btn-primary {
   font-weight: 700;
-  font-size: 11.6px;
+  font-size: 13.5px;
 }
 
 .app-stage .overlay-title {
@@ -1195,9 +1214,10 @@
 }
 
 .app-stage .pause-panel .eyebrow {
-  font-size: 6.8px;
-  letter-spacing: 0.22em;
-  color: rgba(242, 200, 121, 0.82);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  color: rgba(242, 200, 121, 0.9);
 }
 
 .app-stage .pause-panel .overlay-title {
@@ -1223,11 +1243,11 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 8px;
+  padding: 5px 9px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.13);
-  background: rgba(255, 255, 255, 0.045);
-  font-size: 8.4px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.055);
+  font-size: 10.2px;
   font-weight: 500;
   line-height: 1.3;
   color: #ede6d6;
@@ -1243,6 +1263,29 @@
   margin: 14px 0 14px;
 }
 
+.app-stage .pause-utility {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  margin-top: 1px;
+}
+
+.app-stage .overlay .pause-utility .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 8px;
+  font-size: 11.8px;
+  font-weight: 600;
+  color: rgba(236, 242, 252, 0.94);
+}
+
+.app-stage .overlay .pause-utility .btn svg {
+  flex: 0 0 auto;
+  color: var(--gold);
+}
+
 .app-stage .pause-panel .settings-block {
   gap: 8px;
   padding-top: 12px;
@@ -1251,8 +1294,8 @@
 
 .app-stage .pause-panel .volume-row {
   gap: 8px;
-  font-size: 9.6px;
-  color: rgba(206, 218, 236, 0.86);
+  font-size: 11.2px;
+  color: rgba(214, 226, 242, 0.92);
 }
 
 .app-stage .pause-panel .volume-row > span {
@@ -1261,18 +1304,19 @@
 }
 
 .app-stage .pause-panel .volume-row em {
-  width: 32px;
-  font-size: 9px;
+  width: 38px;
+  font-size: 10.2px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--gold);
 }
 
 .app-stage .controls-hint {
   margin-top: 12px;
-  font-size: 7.6px;
+  font-size: 9.6px;
   line-height: 1.6;
-  letter-spacing: 0.02em;
-  color: rgba(166, 182, 206, 0.62);
+  letter-spacing: 0.01em;
+  color: rgba(182, 198, 222, 0.78);
 }
 
 /* results */
@@ -1344,9 +1388,10 @@
 }
 
 .app-stage .result-panel .eyebrow {
-  font-size: 6.8px;
-  letter-spacing: 0.22em;
-  color: rgba(242, 200, 121, 0.86);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  color: rgba(242, 200, 121, 0.92);
 }
 
 .app-stage .result-panel.victory .overlay-title {
@@ -1369,9 +1414,9 @@
 
 .app-stage .result-sub {
   max-width: 300px;
-  font-size: 9.8px;
+  font-size: 11.4px;
   line-height: 1.5;
-  color: rgba(190, 202, 224, 0.86);
+  color: rgba(204, 216, 234, 0.92);
 }
 
 .app-stage .result-stars {
@@ -1398,8 +1443,8 @@
 
 .app-stage .result-row {
   gap: 10px;
-  font-size: 9.8px;
-  color: rgba(182, 196, 220, 0.86);
+  font-size: 11.4px;
+  color: rgba(200, 214, 234, 0.92);
 }
 
 .app-stage .result-row > span {
@@ -1413,7 +1458,7 @@
 }
 
 .app-stage .result-row strong {
-  font-size: 14px;
+  font-size: 15.5px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--text);
@@ -1436,10 +1481,10 @@
 
 .app-stage .result-note {
   margin-top: 10px;
-  font-size: 7.6px;
+  font-size: 9.4px;
   line-height: 1.55;
-  letter-spacing: 0.02em;
-  color: rgba(166, 182, 206, 0.6);
+  letter-spacing: 0.01em;
+  color: rgba(180, 196, 220, 0.78);
 }
 
 /* help sheet + toast (used inside battle overlays) */
@@ -1450,7 +1495,7 @@
   background: linear-gradient(180deg, rgba(44, 18, 26, 0.95), rgba(20, 9, 14, 0.97));
   border: 1px solid rgba(255, 129, 114, 0.45);
   color: #ffd9cf;
-  font-size: 9.6px;
+  font-size: 10.8px;
   line-height: 1.5;
   box-shadow: 0 20px 50px -16px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
@@ -1470,9 +1515,10 @@
 }
 
 .app-stage .hud-sheet-head .eyebrow {
-  font-size: 6.6px;
-  letter-spacing: 0.22em;
-  color: rgba(242, 200, 121, 0.82);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  color: rgba(242, 200, 121, 0.9);
 }
 
 .app-stage .hud-sheet-head h2 {
@@ -1503,6 +1549,33 @@
 
   .app-stage .menu-battlefield {
     margin-top: 2.8cqw;
+  }
+}
+
+@container (max-width: 345px) {
+  .app-stage .game-title {
+    font-size: 12.2cqw;
+    letter-spacing: 0.06em;
+  }
+
+  .app-stage .menu-panel {
+    padding: 4.4cqw 4.4cqw 3.4cqw;
+  }
+
+  .app-stage .btn-menu {
+    min-height: 42px;
+    padding-top: 9px;
+    padding-bottom: 9px;
+  }
+
+  /* Tiny phones: the battlefield card is shown on the Maps screen instead. */
+  .app-stage .menu-battlefield {
+    display: none;
+  }
+
+  .app-stage .menu-footer {
+    font-size: 8.8px;
+    gap: 2px 6px;
   }
 }
 

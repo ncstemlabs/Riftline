@@ -6,7 +6,7 @@
 //
 // Every voice uses a short attack and a smooth exponential release so nothing clicks.
 
-type SfxName =
+export type SfxName =
   | 'arrow'
   | 'cannon'
   | 'explosion'
@@ -41,6 +41,7 @@ type SfxName =
   | 'night'
   | 'boon'
   | 'pick'
+  | 'fury'
   | 'win'
   | 'lose';
 
@@ -638,6 +639,25 @@ export class AudioEngine {
         this.bell(659.25, now, 0.05, 0.5, 0.5);
         this.bell(987.77, now + 0.07, 0.04, 0.55, 0.55);
         this.burst({ dur: 0.06, gain: 0.03, when: now, type: 'highpass', freq: 4000 });
+        break;
+      }
+      case 'fury': {
+        // Rift Fury milestone: a bright three-note lift with a glassy sparkle on top.
+        this.track('fury', 0.55);
+        [783.99, 1046.5, 1567.98].forEach((f, i) =>
+          this.tone({
+            freq: f,
+            dur: 0.24,
+            gain: 0.03,
+            when: now + i * 0.045,
+            type: 'triangle',
+            filter: 5200,
+            send: 0.45,
+            pan: (i - 1) * 0.25,
+          }),
+        );
+        this.bell(2093, now + 0.11, 0.02, 0.35, 0.6);
+        this.burst({ dur: 0.14, gain: 0.026, when: now, type: 'highpass', freq: 5200, send: 0.3 });
         break;
       }
       // ------------------------------------------------ boss

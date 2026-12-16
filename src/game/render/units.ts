@@ -25,12 +25,12 @@ function faceAngle(map: MapDef, e: Enemy): number {
 function healthBar(ctx: CanvasRenderingContext2D, e: Enemy, now: number, top: number, scale = 1): void {
   const boss = e.type === 'boss';
   if (!boss && !(e.hp < e.maxHp || now < e.hpShowUntil)) return;
-  const w = (boss ? 52 : 26) * scale;
-  const h = (boss ? 5 : 3.2) * scale;
+  const w = (boss ? 54 : 32) * scale;
+  const h = (boss ? 5.4 : 4.2) * scale;
   const y = top;
-  ctx.fillStyle = 'rgba(6, 10, 10, 0.72)';
+  ctx.fillStyle = 'rgba(6, 10, 14, 0.86)';
   ctx.beginPath();
-  ctx.roundRect(-w / 2 - 1, y - 1, w + 2, h + 2, h);
+  ctx.roundRect(-w / 2 - 1.2, y - 1.2, w + 2.4, h + 2.4, h + 1);
   ctx.fill();
   const ratio = Math.max(0, e.hp / e.maxHp);
   const color = ratio > 0.55 ? '#7ddc63' : ratio > 0.28 ? '#ffd166' : '#ff6b5a';
@@ -707,6 +707,21 @@ export function drawEnemy(
   ctx.translate(p.x, p.y);
   ctx.scale(cam.scale, cam.scale);
 
+  // Hostile ground ring: enemies stay readable on sunlit grass and under the stars.
+  const ringRx = e.type === 'boss' ? 40 : e.type === 'bulwark' ? 23 : e.type === 'shieldbearer' ? 19 : 16;
+  const ringRy = ringRx * 0.46;
+  ctx.save();
+  ctx.fillStyle = 'rgba(8, 10, 16, 0.24)';
+  ctx.beginPath();
+  ctx.ellipse(0, 2, ringRx, ringRy, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = withAlpha('#ffb078', 0.62);
+  ctx.lineWidth = 1.7;
+  ctx.beginPath();
+  ctx.ellipse(0, 2, ringRx, ringRy, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
   ctx.save();
   ctx.scale(facingRight ? baseScale : -baseScale, baseScale);
   switch (e.type) {
@@ -1028,16 +1043,21 @@ export function drawRangeIndicator(
   const rx = range * (TILE_W / 2) * cam.scale;
   const ry = range * (TILE_H / 2) * cam.scale;
   const g = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, Math.max(rx, ry));
-  g.addColorStop(0, rgba(color, strong ? 0.13 : 0.07));
+  g.addColorStop(0, rgba(color, strong ? 0.18 : 0.09));
   g.addColorStop(1, rgba(color, 0));
   ctx.fillStyle = g;
   ctx.beginPath();
   ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.save();
-  ctx.setLineDash([7 * cam.scale, 6 * cam.scale]);
-  ctx.strokeStyle = rgba(color, strong ? 0.85 : 0.55);
-  ctx.lineWidth = Math.max(1, 1.4 * cam.scale);
+  ctx.setLineDash([8 * cam.scale, 6 * cam.scale]);
+  ctx.strokeStyle = 'rgba(6, 10, 16, 0.5)';
+  ctx.lineWidth = Math.max(2.2, (strong ? 3.4 : 2.6) * cam.scale);
+  ctx.beginPath();
+  ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = rgba(color, strong ? 0.95 : 0.72);
+  ctx.lineWidth = Math.max(1.3, (strong ? 2.1 : 1.7) * cam.scale);
   ctx.beginPath();
   ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
   ctx.stroke();

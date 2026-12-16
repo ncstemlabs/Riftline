@@ -526,19 +526,25 @@ export function SettingsScreen({
               <strong>Core Pulse</strong> — kills charge the core. Press Q when full, then click an area to slow everything inside.
             </li>
             <li>
+              <strong>Rift Fury</strong> — kills in quick succession build a streak. Every sixth kill in one streak pays bonus credits.
+            </li>
+            <li>
               <strong>Early start</strong> — beginning a day before its dawn countdown ends pays a credit bonus.
             </li>
             <li>
               <strong>Day and night</strong> — every day starts bright and ends under stars. Enemies grow faster as the light fades, up to +22% at full night. Start each day fresh at dawn.
             </li>
             <li>
-              <strong>Rift Boons</strong> — at each dawn, pick one free blessing. Boons bend the whole run: damage, credits, range, even a lantern that cancels the night rush.
+              <strong>Rift Boons</strong> — at each dawn, pick one free blessing. Dawn waits while you choose. Boons bend the whole run: damage, credits, range, even a lantern that cancels the night rush.
             </li>
             <li>
               <strong>Supply caches</strong> — glowing crates drop beside the road during the day. Tap one before its ring runs out for credits, pulse charge or core repair.
             </li>
             <li>
               <strong>Camera</strong> — drag the battlefield to pan, scroll or pinch to zoom, tap the minimap to jump, and use the map button to fit it all.
+            </li>
+            <li>
+              <strong>Day intel</strong> — tap the Next day card for the exact health, armour, speed and reward of every enemy in the coming day.
             </li>
           </ul>
           <p className="help-keys">1–4 build · Q pulse · U upgrade · S sell · H help · Space pause · F full screen · Esc cancel</p>

@@ -158,16 +158,16 @@ export class Renderer {
     const fw = (focus.x1 - focus.x0 + (focus.y1 - focus.y0)) * TILE_W * 0.5;
     const fh = fw * (TILE_H / TILE_W);
     const availW = Math.max(200, this.width - 18);
-    const topHud = this.height < 620 ? 70 : 84;
-    const bottomHud = this.height < 620 ? 124 : 152;
+    const topHud = this.height < 620 ? 82 : 96;
+    const bottomHud = this.height < 620 ? 128 : 158;
     const availH = Math.max(180, this.height - topHud - bottomHud);
     this.fitScale = Math.min(availW / (w + 40), availH / (h + 80));
     // Frame the play area, not the decorative shoreline. A portrait screen is
     // twice as tall as it is wide, so this trades a slice of width for a
-    // battlefield you can actually read. With the larger maps the home view
-    // shows most of the road; the minimap and edge markers cover the rest.
-    const byHeight = availH / (fh * 0.78 + 46);
-    const byWidth = availW / (fw * 0.55);
+    // battlefield you can actually read. The home view zooms in enough that
+    // towers and enemies stay clear; the minimap and edge markers cover the rest.
+    const byHeight = availH / (fh * 0.72 + 46);
+    const byWidth = availW / (fw * 0.48);
     this.homeScale = Math.max(this.fitScale, Math.min(byHeight, byWidth));
     this.maxScale = this.homeScale * 2.2;
     this.homeCx = (focus.x0 + focus.x1) / 2;
@@ -259,7 +259,7 @@ export class Renderer {
 
   private buildStars(): void {
     const rand = rng(this.game.map.seed ^ 0x57a75);
-    const count = Math.round((this.width * this.height) / 4200);
+    const count = Math.round((this.width * this.height) / 3200);
     this.stars = Array.from({ length: count }, () => ({
       x: rand() * this.width,
       y: rand() * this.height * 0.74,
@@ -343,6 +343,7 @@ export class Renderer {
     if (this.staticLayer) {
       ctx.drawImage(this.staticLayer, this.cam.shakeX, this.cam.shakeY, this.width, this.height);
     }
+    this.drawRoadFlow();
 
     this.drainFx();
     this.updateParticles(anim);
@@ -350,6 +351,7 @@ export class Renderer {
 
     // Ground-level overlays.
     for (const f of game.fields) drawField(ctx, this.cam, f, this.t);
+    this.drawPadHints();
     this.drawBuildOverlays();
 
     const items: { depth: number; draw: () => void }[] = [];
@@ -470,13 +472,15 @@ export class Renderer {
     const w = this.width;
     const h = this.height;
     const L = clamp(this.game.light, 0, 1);
+    // Dusk and night tint the island gold, violet and blue without crushing it
+    // to black: the battle must stay readable under the stars.
     const stops = [
       { l: 1.0, r: 255, g: 251, b: 238, a: 0 },
-      { l: 0.82, r: 255, g: 240, b: 208, a: 0.08 },
-      { l: 0.56, r: 255, g: 186, b: 126, a: 0.3 },
-      { l: 0.36, r: 178, g: 128, b: 168, a: 0.42 },
-      { l: 0.16, r: 66, g: 82, b: 152, a: 0.58 },
-      { l: 0.0, r: 32, g: 44, b: 110, a: 0.72 },
+      { l: 0.82, r: 255, g: 240, b: 208, a: 0.07 },
+      { l: 0.56, r: 255, g: 186, b: 126, a: 0.22 },
+      { l: 0.36, r: 176, g: 130, b: 170, a: 0.34 },
+      { l: 0.16, r: 74, g: 92, b: 160, a: 0.52 },
+      { l: 0.0, r: 42, g: 56, b: 128, a: 0.62 },
     ];
     let i = 0;
     while (i < stops.length - 2 && L < stops[i + 1].l) i++;
@@ -502,17 +506,18 @@ export class Renderer {
     ctx.globalCompositeOperation = 'screen';
     ctx.globalAlpha = 1;
     if (L > 0.5) {
-      const sa = (L - 0.5) * 0.22;
+      const sa = (L - 0.5) * 0.2;
       const g2 = ctx.createLinearGradient(0, 0, 0, h * 0.62);
       g2.addColorStop(0, `rgba(255, 228, 164, ${sa})`);
       g2.addColorStop(1, 'rgba(255, 228, 164, 0)');
       ctx.fillStyle = g2;
       ctx.fillRect(0, 0, w, h);
     } else {
-      const na = (0.5 - L) * 0.2;
-      const g2 = ctx.createLinearGradient(0, 0, 0, h * 0.7);
-      g2.addColorStop(0, `rgba(120, 158, 255, ${na})`);
-      g2.addColorStop(1, 'rgba(120, 158, 255, 0)');
+      // Moonlit screen wash keeps night shapes crisp.
+      const na = (0.5 - L) * 0.26;
+      const g2 = ctx.createLinearGradient(0, 0, 0, h * 0.8);
+      g2.addColorStop(0, `rgba(132, 168, 255, ${na})`);
+      g2.addColorStop(1, 'rgba(120, 158, 255, 0.02)');
       ctx.fillStyle = g2;
       ctx.fillRect(0, 0, w, h);
     }
@@ -603,30 +608,35 @@ export class Renderer {
     const bob = Math.sin(this.t * 2.8 + c.id * 1.3) * 2.4 * s;
     const fade = c.ttl < 3 ? 0.45 + 0.55 * Math.abs(Math.sin(this.t * 8)) : 1;
     const col = c.kind === 'credits' ? '#ffcf6a' : c.kind === 'pulse' ? '#8ff0ff' : '#ff9c8f';
-    const r = 12 * s;
+    const r = 13.5 * s;
     ctx.save();
     ctx.globalAlpha = fade;
-    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 3);
-    g.addColorStop(0, withAlpha(col, 0.42));
+    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 3.2);
+    g.addColorStop(0, withAlpha(col, 0.5));
     g.addColorStop(1, withAlpha(col, 0));
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y, r * 3, r * 1.6, 0, 0, Math.PI * 2);
+    ctx.ellipse(p.x, p.y, r * 3.2, r * 1.7, 0, 0, Math.PI * 2);
     ctx.fill();
     // Light pillar so a crate is easy to spot anywhere on the map.
-    const beam = ctx.createLinearGradient(p.x, p.y - r * 7, p.x, p.y);
+    const beam = ctx.createLinearGradient(p.x, p.y - r * 8, p.x, p.y);
     beam.addColorStop(0, withAlpha(col, 0));
-    beam.addColorStop(1, withAlpha(col, 0.3));
+    beam.addColorStop(1, withAlpha(col, 0.42));
     ctx.fillStyle = beam;
     ctx.beginPath();
-    ctx.moveTo(p.x - r * 0.55, p.y);
-    ctx.lineTo(p.x - r * 0.16, p.y - r * 7);
-    ctx.lineTo(p.x + r * 0.16, p.y - r * 7);
-    ctx.lineTo(p.x + r * 0.55, p.y);
+    ctx.moveTo(p.x - r * 0.6, p.y);
+    ctx.lineTo(p.x - r * 0.16, p.y - r * 8);
+    ctx.lineTo(p.x + r * 0.16, p.y - r * 8);
+    ctx.lineTo(p.x + r * 0.6, p.y);
     ctx.closePath();
     ctx.fill();
     // Ring timer.
-    ctx.strokeStyle = withAlpha(col, 0.8);
+    ctx.strokeStyle = 'rgba(6, 10, 16, 0.6)';
+    ctx.lineWidth = Math.max(2.6, 3.8 * s);
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, r * 1.5, r * 0.8, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = withAlpha(col, 0.92);
     ctx.lineWidth = Math.max(1.5, 2.2 * s);
     ctx.beginPath();
     ctx.ellipse(p.x, p.y, r * 1.5, r * 0.8, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (c.ttl / c.maxTtl));
@@ -634,31 +644,75 @@ export class Renderer {
     // Chest.
     const cy = p.y - r * 1.15 + bob;
     ctx.fillStyle = '#2c1f17';
-    ctx.strokeStyle = col;
-    ctx.lineWidth = Math.max(1.2, 1.8 * s);
+    ctx.strokeStyle = '#0b0e16';
+    ctx.lineWidth = Math.max(2.6, 3.4 * s);
     ctx.beginPath();
     ctx.roundRect(p.x - r, cy - r * 0.62, r * 2, r * 1.24, r * 0.3);
-    ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = withAlpha(col, 0.9);
-    ctx.beginPath();
-    ctx.roundRect(p.x - r * 0.3, cy - r * 0.24, r * 0.6, r * 0.46, r * 0.12);
+    ctx.fillStyle = '#33241a';
     ctx.fill();
-    ctx.strokeStyle = withAlpha('#ffffff', 0.55);
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = col;
+    ctx.lineWidth = Math.max(1.4, 2 * s);
+    ctx.stroke();
+    ctx.strokeStyle = withAlpha('#ffffff', 0.5);
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.moveTo(p.x - r * 0.86, cy - r * 0.16);
     ctx.lineTo(p.x + r * 0.86, cy - r * 0.16);
     ctx.stroke();
+    // Kind glyph on the lid.
+    ctx.fillStyle = col;
+    ctx.strokeStyle = col;
+    ctx.lineWidth = Math.max(1.3, 1.7 * s);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (c.kind === 'credits') {
+      ctx.beginPath();
+      ctx.arc(p.x, cy, r * 0.26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#3a2708';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(p.x, cy - r * 0.15);
+      ctx.lineTo(p.x, cy + r * 0.15);
+      ctx.stroke();
+    } else if (c.kind === 'pulse') {
+      ctx.beginPath();
+      ctx.moveTo(p.x + r * 0.1, cy - r * 0.36);
+      ctx.lineTo(p.x - r * 0.16, cy + r * 0.02);
+      ctx.lineTo(p.x + r * 0.08, cy + r * 0.02);
+      ctx.lineTo(p.x - r * 0.1, cy + r * 0.36);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(p.x - r * 0.22, cy);
+      ctx.lineTo(p.x + r * 0.22, cy);
+      ctx.moveTo(p.x, cy - r * 0.24);
+      ctx.lineTo(p.x, cy + r * 0.24);
+      ctx.stroke();
+    }
+    // Bouncing chevron above the crate says "tap me".
+    const bounce = Math.sin(this.t * 4 + c.id) * 2.2 * s;
+    const ay = cy - r * 1.5 + bounce;
+    ctx.fillStyle = col;
+    ctx.strokeStyle = 'rgba(6, 10, 16, 0.65)';
+    ctx.lineWidth = Math.max(1.6, 2.2 * s);
+    ctx.beginPath();
+    ctx.moveTo(p.x - r * 0.42, ay + r * 0.32);
+    ctx.lineTo(p.x, ay - r * 0.24);
+    ctx.lineTo(p.x + r * 0.42, ay + r * 0.32);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fill();
     ctx.restore();
   }
 
   // ------------------------------------------------------------------ minimap
 
   private minimapBounds(): { x: number; y: number; w: number; h: number } {
-    const w = clamp(this.width * 0.2, 66, 100);
+    const w = clamp(this.width * 0.235, 84, 106);
     const h = w * (TILE_H / TILE_W);
-    return { x: this.width - w - 10, y: 92, w, h };
+    return { x: this.width - w - 10, y: 100, w, h };
   }
 
   private minimapPoint(x: number, y: number, r: { x: number; y: number; w: number; h: number }): { x: number; y: number } {
@@ -703,13 +757,16 @@ export class Renderer {
     const r = this.minimapBounds();
     const P = map.palette;
     ctx.save();
-    ctx.globalAlpha = 0.94;
-    ctx.fillStyle = 'rgba(5, 10, 20, 0.86)';
-    ctx.strokeStyle = 'rgba(242, 200, 121, 0.42)';
-    ctx.lineWidth = 1;
+    ctx.globalAlpha = 0.97;
+    ctx.fillStyle = 'rgba(4, 9, 20, 0.9)';
+    ctx.strokeStyle = 'rgba(255, 214, 140, 0.62)';
+    ctx.lineWidth = 1.4;
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+    ctx.shadowBlur = 12;
     ctx.beginPath();
-    ctx.roundRect(r.x, r.y, r.w, r.h, 9);
+    ctx.roundRect(r.x, r.y, r.w, r.h, 11);
     ctx.fill();
+    ctx.shadowBlur = 0;
     ctx.stroke();
     ctx.clip();
     // Island diamond.
@@ -723,10 +780,10 @@ export class Renderer {
     ctx.beginPath();
     corners.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
     ctx.closePath();
-    ctx.fillStyle = withAlpha(P.grassA, 0.3);
+    ctx.fillStyle = withAlpha(P.grassA, 0.42);
     ctx.fill();
-    ctx.strokeStyle = withAlpha(P.grassA, 0.55);
-    ctx.lineWidth = 0.8;
+    ctx.strokeStyle = withAlpha(P.grassB, 0.75);
+    ctx.lineWidth = 0.9;
     ctx.stroke();
     // Road.
     ctx.beginPath();
@@ -738,52 +795,70 @@ export class Renderer {
     }
     const lastP = this.minimapPoint(pts[pts.length - 1].x, pts[pts.length - 1].y, r);
     ctx.lineTo(lastP.x, lastP.y);
-    ctx.strokeStyle = '#f7e3b8';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(60, 36, 12, 0.7)';
+    ctx.lineWidth = 3.6;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     ctx.stroke();
+    ctx.strokeStyle = '#ffe8bd';
+    ctx.lineWidth = 2.1;
+    ctx.stroke();
     // Free pads.
-    ctx.fillStyle = 'rgba(232, 192, 122, 0.55)';
+    ctx.fillStyle = 'rgba(255, 222, 150, 0.9)';
     for (const pad of game.pads) {
       if (pad.tower) continue;
       const p = this.minimapPoint(pad.pos.x, pad.pos.y, r);
-      ctx.fillRect(p.x - 0.7, p.y - 0.7, 1.4, 1.4);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 1.25, 0, Math.PI * 2);
+      ctx.fill();
     }
     // Towers.
     for (const tower of game.towers) {
       const pos = game.towerPosition(tower);
       const p = this.minimapPoint(pos.x, pos.y, r);
+      ctx.fillStyle = 'rgba(6, 10, 18, 0.85)';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 2.6, 0, Math.PI * 2);
+      ctx.fill();
       ctx.fillStyle = TOWERS[tower.type].color;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 1.7, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, 1.9, 0, Math.PI * 2);
       ctx.fill();
     }
     // Rift, core, caches, enemies.
     const rift = this.minimapPoint(map.path[0].x, map.path[0].y, r);
     ctx.fillStyle = '#c9a6ff';
     ctx.beginPath();
-    ctx.arc(rift.x, rift.y, 2.1, 0, Math.PI * 2);
+    ctx.arc(rift.x, rift.y, 2.5, 0, Math.PI * 2);
     ctx.fill();
     const core = this.minimapPoint(map.core.x, map.core.y, r);
     ctx.fillStyle = '#ffd166';
     ctx.beginPath();
-    ctx.arc(core.x, core.y, 2.4, 0, Math.PI * 2);
+    ctx.arc(core.x, core.y, 2.8, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.arc(core.x, core.y, 4.2, 0, Math.PI * 2);
+    ctx.stroke();
     for (const c of game.caches) {
       const p = this.minimapPoint(c.x, c.y, r);
       ctx.fillStyle = '#8ff0ff';
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 1.8, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, 2.2, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.fillStyle = '#ff6b5c';
+    ctx.fillStyle = '#ff7364';
+    ctx.strokeStyle = 'rgba(20, 6, 6, 0.85)';
+    ctx.lineWidth = 0.8;
     for (const e of game.enemies) {
       if (e.dead) continue;
       const p = this.minimapPoint(e.pos.x, e.pos.y, r);
+      const rad = e.type === 'boss' ? 2.8 : 1.6;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, e.type === 'boss' ? 2.4 : 1.3, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
     }
     // Viewport.
     const tl = this.minimapPoint(unproject(this.cam, 0, 0).x, unproject(this.cam, 0, 0).y, r);
@@ -793,8 +868,10 @@ export class Renderer {
     ctx.beginPath();
     [tl, tr, br, bl].forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
     ctx.closePath();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
-    ctx.lineWidth = 1;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+    ctx.lineWidth = 1.3;
     ctx.stroke();
     ctx.restore();
   }
@@ -806,11 +883,11 @@ export class Renderer {
       { at: this.game.map.core, label: 'Core', color: '#ffd166' },
       { at: this.game.map.path[0], label: 'Rift', color: '#c9a6ff' },
     ];
-    const pad = 30;
+    const pad = 34;
     const cx = this.width / 2;
     const cy = this.height / 2;
     ctx.save();
-    ctx.font = "600 8px 'Rubik', system-ui, sans-serif";
+    ctx.font = "700 10px 'Rubik', system-ui, sans-serif";
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (const t of targets) {
@@ -826,8 +903,8 @@ export class Renderer {
       const x = clamp(cx + dx, pad, this.width - pad);
       const y = clamp(cy + dy, pad, this.height - pad);
       const angle = Math.atan2(dy, dx);
-      const w = 52;
-      const h = 17;
+      const w = 64;
+      const h = 21;
       ctx.save();
       ctx.translate(x, y);
       ctx.fillStyle = 'rgba(5, 15, 16, 0.86)';
@@ -853,16 +930,101 @@ export class Renderer {
     ctx.restore();
   }
 
+  /** Empty pads carry a soft gold ring and diamond so build spots read at a glance. */
+  private drawPadHints(): void {
+    const game = this.game;
+    if (game.phase === 'won' || game.phase === 'lost') return;
+    const ctx = this.ctx;
+    const s = this.cam.scale;
+    const building = game.buildType !== null;
+    const afford = building && game.credits >= TOWERS[game.buildType!].cost;
+    const pulse = 0.5 + 0.5 * Math.sin(this.t * 3);
+    for (const pad of game.pads) {
+      if (pad.tower) continue;
+      const p = project(this.cam, pad.pos.x, pad.pos.y);
+      if (p.x < -30 || p.x > this.width + 30 || p.y < -24 || p.y > this.height + 24) continue;
+      const isHover = game.hoverPad === pad.index;
+      const rx = (building ? 0.82 : 0.64) * (TILE_W / 2) * s;
+      const ry = rx * (TILE_H / TILE_W);
+      const color = building ? (afford ? '#b6f58c' : '#ff9a7a') : '#ffdf9b';
+      const alpha = building ? (isHover ? 1 : 0.62 + pulse * 0.24) : 0.34 + pulse * 0.22;
+      ctx.save();
+      ctx.strokeStyle = withAlpha(color, alpha);
+      ctx.lineWidth = Math.max(1.1, (isHover ? 2.6 : 1.6) * s);
+      if (!building) ctx.setLineDash([4 * s, 4 * s]);
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (!building) {
+        const r = Math.max(2.4, 3.4 * s);
+        ctx.fillStyle = withAlpha('#ffe4ab', 0.5 + pulse * 0.35);
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y - r);
+        ctx.lineTo(p.x + r * 1.5, p.y);
+        ctx.lineTo(p.x, p.y + r);
+        ctx.lineTo(p.x - r * 1.5, p.y);
+        ctx.closePath();
+        ctx.fill();
+      } else if (afford && !isHover) {
+        const r = Math.max(2.6, 3.6 * s);
+        ctx.strokeStyle = withAlpha('#ecffd8', 0.9);
+        ctx.lineWidth = Math.max(1.3, 2 * s);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(p.x - r, p.y);
+        ctx.lineTo(p.x + r, p.y);
+        ctx.moveTo(p.x, p.y - r * 0.7);
+        ctx.lineTo(p.x, p.y + r * 0.7);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  /** Small cream chevrons drift along the road toward the core and show the enemy route. */
+  private drawRoadFlow(): void {
+    const game = this.game;
+    if (game.phase === 'won' || game.phase === 'lost') return;
+    const track = game.map.track;
+    const ctx = this.ctx;
+    const s = this.cam.scale;
+    const spacing = 3.3;
+    const count = Math.floor(track.total / spacing);
+    const drift = (this.t * 0.5) % spacing;
+    const size = Math.max(3.6, 5.4 * s);
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (let i = 0; i < count; i++) {
+      const d = i * spacing + drift;
+      if (d < 1.4 || d > track.total - 1.4) continue;
+      const smp = sampleTrack(track, d);
+      const p = project(this.cam, smp.x, smp.y);
+      if (p.x < -16 || p.x > this.width + 16 || p.y < -16 || p.y > this.height + 16) continue;
+      const q = project(this.cam, smp.x + Math.cos(smp.angle) * 0.25, smp.y + Math.sin(smp.angle) * 0.25);
+      const ang = Math.atan2(q.y - p.y, q.x - p.x);
+      const fade = Math.min(1, d / 2.4, (track.total - d) / 2.4) * 0.85;
+      for (const pass of [
+        { color: `rgba(58, 36, 12, ${0.34 * fade})`, width: size * 0.66 },
+        { color: `rgba(255, 243, 214, ${0.72 * fade})`, width: size * 0.34 },
+      ]) {
+        ctx.strokeStyle = pass.color;
+        ctx.lineWidth = pass.width;
+        ctx.beginPath();
+        ctx.moveTo(p.x - Math.cos(ang - 0.66) * size, p.y - Math.sin(ang - 0.66) * size);
+        ctx.lineTo(p.x + Math.cos(ang) * size * 0.52, p.y + Math.sin(ang) * size * 0.52);
+        ctx.lineTo(p.x - Math.cos(ang + 0.66) * size, p.y - Math.sin(ang + 0.66) * size);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   private drawBuildOverlays(): void {
     const game = this.game;
     const ctx = this.ctx;
     if (game.buildType) {
-      for (const pad of game.pads) {
-        if (!pad.tower) {
-          const afford = game.credits >= TOWERS[game.buildType].cost;
-          drawPadRing(ctx, this.cam, pad.pos, afford ? '#9fe37a' : '#ff9a72', 0.5);
-        }
-      }
       const hovered = game.pads[game.hoverPad];
       if (hovered) {
         const stats = TOWERS[game.buildType].stats;
@@ -1262,7 +1424,7 @@ export class Renderer {
     const h = this.height;
     const g = ctx.createRadialGradient(w / 2, h * 0.48, Math.min(w, h) * 0.35, w / 2, h * 0.5, Math.max(w, h) * 0.78);
     g.addColorStop(0, 'rgba(0,0,0,0)');
-    g.addColorStop(1, 'rgba(2, 6, 7, 0.55)');
+    g.addColorStop(1, 'rgba(2, 6, 14, 0.46)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
     if (this.game.coreFlash > 0.01) {

@@ -28,6 +28,11 @@ export const GAME = {
   cacheMin: 14,
   cacheMax: 24,
   cacheTtl: 15,
+  /** Rift Fury: kills inside this window build a streak; every step pays bonus credits. */
+  furyWindow: 4,
+  furyStep: 6,
+  furyRewardBase: 12,
+  furyRewardPerDay: 4,
   pulseMax: 100,
   pulseRadius: 2.7,
   pulseDuration: 5,
@@ -675,6 +680,29 @@ export function waveHpScale(wave: number): number {
 
 export function waveRewardScale(wave: number): number {
   return 1 + 0.025 * (wave - 1);
+}
+
+export interface EnemyPreviewStats {
+  hp: number;
+  armor: number;
+  speed: number;
+  reward: number;
+}
+
+/**
+ * Exact stats an enemy of `type` gets on a given day index (1-based) on a map.
+ * Shared by spawn logic and the Day Intel sheet so both always agree.
+ */
+export function enemyPreviewStats(type: EnemyId, wave: number, map: Pick<MapDef, 'hpMod' | 'rewardMod'>): EnemyPreviewStats {
+  const def = ENEMIES[type];
+  const isBoss = type === 'boss';
+  const hpScale = isBoss ? map.hpMod : waveHpScale(wave) * map.hpMod;
+  return {
+    hp: Math.round(def.hp * hpScale),
+    armor: Math.round(def.armor * (1 + 0.035 * (wave - 1))),
+    speed: def.speed,
+    reward: Math.round(def.reward * map.rewardMod * waveRewardScale(wave)),
+  };
 }
 
 export const TARGET_MODES: { id: TargetMode; label: string; hint: string }[] = [
