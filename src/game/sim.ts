@@ -211,6 +211,10 @@ export interface MatchResult {
   towers: number;
   resonance: number;
   difficulty: number;
+  /** Run highlights shown on the result panel and stored for the Warden's log. */
+  furyBest: number;
+  caches: number;
+  boons: string[];
 }
 
 export interface MatchOptions {
@@ -316,6 +320,72 @@ interface SpawnItem {
   type: EnemyId;
 }
 
+function buildSpawnQueue(def: WaveDef): SpawnItem[] {
+  const queue: SpawnItem[] = [];
+  if (def.boss) queue.push({ t: 0, type: 'boss' });
+  for (const group of def.groups) {
+    for (let i = 0; i < group.count; i++) {
+      queue.push({ t: group.delay + i * group.gap, type: group.type });
+    }
+  }
+  queue.sort((a, b) => a.t - b.t);
+  return queue;
+}
+
+/** Plain JSON snapshot of a battle in progress, so a run can resume after a reload. */
+export interface GameRunState {
+  v: 1;
+  phase: 'prep' | 'wave';
+  time: number;
+  wave: number;
+  wavesCleared: number;
+  credits: number;
+  coreHp: number;
+  coreMax: number;
+  speed: number;
+  autoStart: boolean;
+  light: number;
+  prepRemaining: number;
+  prepDawn: number;
+  duskBonus: number;
+  lightCue: number;
+  settling: boolean;
+  waveElapsed: number;
+  spawnIndex: number;
+  cacheTimer: number;
+  pulseCharge: number;
+  pulseAnnounced: boolean;
+  boons: string[];
+  boonChoices: string[];
+  caches: Cache[];
+  fury: number;
+  furyTimer: number;
+  furyNext: number;
+  furyBest: number;
+  stats: { kills: number; leaks: number; resonance: number; creditsEarned: number; towers: number; damage: number; pulseUses: number; caches: number };
+  enemies: Enemy[];
+  towers: {
+    uid: number;
+    type: TowerId;
+    pad: number;
+    branch: BranchId | null;
+    tier: number;
+    invested: number;
+    cooldown: number;
+    shardCooldown: number;
+    targetMode: TargetMode;
+    aimAngle: number;
+    idle: number;
+  }[];
+  fields: PulseField[];
+  nextEnemyId: number;
+  nextTowerId: number;
+  nextProjectileId: number;
+  nextNoticeId: number;
+  nextCacheId: number;
+  lastResonanceFx: number;
+}
+
 function angleLerp(a: number, b: number, t: number): number {
   let d = (b - a) % (Math.PI * 2);
   if (d > Math.PI) d -= Math.PI * 2;
@@ -355,6 +425,8 @@ export class Game {
   hoverPad = -1;
   invalidFlash: { x: number; y: number; ttl: number } | null = null;
   shake = 0;
+  /** 0 disables camera shake (settings toggle). */
+  shakeScale = 1;
   coreFlash = 0;
   notices: Notice[] = [];
   announcement: Announcement | null = null;
@@ -367,7 +439,7 @@ export class Game {
   furyNext: number = GAME.furyStep;
   furyBest = 0;
 
-  stats = { kills: 0, leaks: 0, resonance: 0, creditsEarned: 0, towers: 0, damage: 0, pulseUses: 0 };
+  stats = { kills: 0, leaks: 0, resonance: 0, creditsEarned: 0, towers: 0, damage: 0, pulseUses: 0, caches: 0 };
   result: MatchResult | null = null;
 
   private audioQueue: SfxName[] = [];
@@ -588,6 +660,7 @@ export class Game {
     const idx = this.caches.indexOf(c);
     if (idx < 0) return;
     this.caches.splice(idx, 1);
+    this.stats.caches += 1;
     if (c.kind === 'credits') {
       const amount = Math.round((55 + this.wave * 12) * this.map.rewardMod);
       this.addCredits(amount);
@@ -712,15 +785,7 @@ export class Game {
     // An unpicked boon is left behind: the draft belongs to the dawn, not the fight.
     this.boonChoices = [];
     const def = this.map.waves[this.wave - 1];
-    const queue: SpawnItem[] = [];
-    if (def.boss) queue.push({ t: 0, type: 'boss' });
-    for (const group of def.groups) {
-      for (let i = 0; i < group.count; i++) {
-        queue.push({ t: group.delay + i * group.gap, type: group.type });
-      }
-    }
-    queue.sort((a, b) => a.t - b.t);
-    this.spawnQueue = queue;
+    this.spawnQueue = buildSpawnQueue(def);
     this.spawnIndex = 0;
     this.announce(`Day ${this.wave}`, def.name, def.boss);
     this.audioQueue.push(def.boss ? 'bossWave' : 'wave');
@@ -1858,7 +1923,294 @@ export class Game {
       towers: this.stats.towers,
       resonance: this.stats.resonance,
       difficulty: this.map.difficulty,
+      furyBest: this.furyBest,
+      caches: this.stats.caches,
+      boons: this.boons.slice(),
     };
+  }
+
+  /** Captures the live battle (never finished runs) for local resume. */
+  exportRun(): GameRunState | null {
+    if (this.phase === 'won' || this.phase === 'lost') return null;
+    return {
+      v: 1,
+      phase: this.phase,
+      time: this.time,
+      wave: this.wave,
+      wavesCleared: this.wavesCleared,
+      credits: this.credits,
+      coreHp: this.coreHp,
+      coreMax: this.coreMax,
+      speed: this.speed,
+      autoStart: this.autoStart,
+      light: this.light,
+      prepRemaining: this.prepRemaining,
+      prepDawn: this.prepDawn,
+      duskBonus: this.duskBonus,
+      lightCue: this.lightCue,
+      settling: this.settling,
+      waveElapsed: this.waveElapsed,
+      spawnIndex: this.spawnIndex,
+      cacheTimer: this.cacheTimer,
+      pulseCharge: this.pulse.charge,
+      pulseAnnounced: this.pulseAnnounced,
+      boons: this.boons.slice(),
+      boonChoices: this.boonChoices.map((b) => b.id),
+      caches: this.caches.map((c) => ({ ...c })),
+      fury: this.fury,
+      furyTimer: this.furyTimer,
+      furyNext: this.furyNext,
+      furyBest: this.furyBest,
+      stats: { ...this.stats },
+      enemies: this.enemies.filter((e) => !e.dead).map((e) => ({ ...e, pos: { ...e.pos } })),
+      towers: this.towers.map((t) => ({
+        uid: t.uid,
+        type: t.type,
+        pad: t.pad,
+        branch: t.branch,
+        tier: t.tier,
+        invested: t.invested,
+        cooldown: t.cooldown,
+        shardCooldown: t.shardCooldown,
+        targetMode: t.targetMode,
+        aimAngle: t.aimAngle,
+        idle: t.idle,
+      })),
+      fields: this.fields.map((f) => ({ ...f })),
+      nextEnemyId: this.nextEnemyId,
+      nextTowerId: this.nextTowerId,
+      nextProjectileId: this.nextProjectileId,
+      nextNoticeId: this.noticeId,
+      nextCacheId: this.nextCacheId,
+      lastResonanceFx: this.lastResonanceFx,
+    };
+  }
+
+  /** Rebuilds a live battle from exportRun(). Returns null for invalid data. */
+  static restore(map: MapDef, options: MatchOptions, raw: unknown): Game | null {
+    if (!raw || typeof raw !== 'object') return null;
+    const s = raw as Partial<GameRunState>;
+    if (s.v !== 1 || (s.phase !== 'prep' && s.phase !== 'wave')) return null;
+    const num = (value: unknown, fallback: number): number => (typeof value === 'number' && Number.isFinite(value) ? value : fallback);
+    const int = (value: unknown, fallback: number, min: number, max: number): number => Math.round(clamp(num(value, fallback), min, max));
+    const coreMax = int(s.coreMax, GAME.coreHealth, 1, 999);
+    const coreHp = int(s.coreHp, coreMax, 0, coreMax);
+    if (coreHp <= 0) return null;
+    const wave = Math.round(num(s.wave, 0));
+    if (!Number.isInteger(wave) || wave < 0 || wave > GAME.maxWaves) return null;
+    if (s.phase === 'wave' && (wave < 1 || wave > GAME.maxWaves)) return null;
+    if (s.phase === 'prep' && wave > GAME.maxWaves - 1) return null;
+
+    const g = new Game(map, options);
+    g.phase = s.phase;
+    g.paused = false;
+    g.wave = wave;
+    g.wavesCleared = int(s.wavesCleared, 0, 0, GAME.maxWaves);
+    g.credits = Math.max(0, Math.round(num(s.credits, g.credits)));
+    g.coreMax = coreMax;
+    g.coreHp = coreHp;
+    g.time = Math.max(0, num(s.time, 0));
+    const maxSpeed = options.maxSpeed ?? 2;
+    g.speed = s.speed === 3 && maxSpeed >= 3 ? 3 : s.speed === 2 ? 2 : 1;
+    g.autoStart = s.autoStart === true;
+    g.light = clamp(num(s.light, 1), 0.02, 1);
+    g.prepRemaining = clamp(num(s.prepRemaining, 0), 0, GAME.preWaveTime);
+    g.prepDawn = clamp(num(s.prepDawn, 1), 0, 1);
+    g.duskBonus = clamp(num(s.duskBonus, 0), 0, 60);
+    g.lightCue = int(s.lightCue, 0, 0, 2);
+    g.settling = s.phase === 'wave' && s.settling === true;
+    g.waveElapsed = Math.max(0, num(s.waveElapsed, 0));
+    g.cacheTimer = clamp(num(s.cacheTimer, 10), 0, 60);
+    g.pulse.charge = clamp(num(s.pulseCharge, 0), 0, GAME.pulseMax);
+    g.pulse.max = GAME.pulseMax;
+    g.pulse.armed = false;
+    g.pulseAnnounced = s.pulseAnnounced === true || g.pulse.charge >= GAME.pulseMax;
+    g.boons = Array.isArray(s.boons)
+      ? [...new Set(s.boons.filter((id): id is string => typeof id === 'string' && !!BOONS_BY_ID[id]))]
+      : [];
+    g.boonChoices =
+      g.phase === 'prep' && Array.isArray(s.boonChoices)
+        ? s.boonChoices
+            .map((id) => (typeof id === 'string' ? BOONS_BY_ID[id] : undefined))
+            .filter((b): b is BoonDef => !!b && !g.boons.includes(b.id))
+            .slice(0, 3)
+        : [];
+    g.fury = Math.max(0, Math.round(num(s.fury, 0)));
+    g.furyTimer = clamp(num(s.furyTimer, 0), 0, GAME.furyWindow);
+    g.furyNext = Math.max(GAME.furyStep, Math.round(num(s.furyNext, GAME.furyStep)));
+    if (g.furyNext <= g.fury) g.furyNext = (Math.floor(g.fury / GAME.furyStep) + 1) * GAME.furyStep;
+    g.furyBest = Math.max(g.fury, Math.round(num(s.furyBest, 0)));
+
+    const st = s.stats ?? ({} as Partial<GameRunState['stats']>);
+    g.stats = {
+      kills: int(st.kills, 0, 0, 1e9),
+      leaks: int(st.leaks, 0, 0, 1e9),
+      resonance: int(st.resonance, 0, 0, 1e9),
+      creditsEarned: int(st.creditsEarned, 0, 0, 1e12),
+      towers: 0,
+      damage: Math.max(0, num(st.damage, 0)),
+      pulseUses: int(st.pulseUses, 0, 0, 1e9),
+      caches: int(st.caches, 0, 0, 1e9),
+    };
+
+    // Towers rebuild from type, branch and tier; stats are recalculated with boons below.
+    const usedPads = new Set<number>();
+    const usedUids = new Set<number>();
+    let maxUid = 0;
+    for (const rawTower of Array.isArray(s.towers) ? s.towers : []) {
+      if (!rawTower || typeof rawTower !== 'object') continue;
+      const t = rawTower as Partial<GameRunState['towers'][number]>;
+      if (typeof t.type !== 'string' || !(t.type in TOWERS)) continue;
+      const pad = Math.round(num(t.pad, -1));
+      if (!Number.isInteger(pad) || pad < 0 || pad >= g.pads.length || usedPads.has(pad)) continue;
+      const branch: BranchId | null = t.branch === 'A' || t.branch === 'B' ? t.branch : null;
+      const tier = int(t.tier, 0, 0, MAX_TIER);
+      if (tier > 0 && !branch) continue;
+      let uid = Math.round(num(t.uid, 0));
+      if (uid <= 0 || usedUids.has(uid)) uid = Math.max(maxUid, Math.round(num(s.nextTowerId, 1)), 1) + 1;
+      usedPads.add(pad);
+      usedUids.add(uid);
+      maxUid = Math.max(maxUid, uid);
+      const def = TOWERS[t.type as TowerId];
+      const mode = TARGET_MODES.some((m) => m.id === t.targetMode) ? (t.targetMode as TargetMode) : 'first';
+      const tower: Tower = {
+        uid,
+        type: t.type as TowerId,
+        pad,
+        branch,
+        tier,
+        stats: towerStats(def, branch, tier),
+        invested: Math.max(def.cost, Math.round(num(t.invested, def.cost))),
+        cooldown: clamp(num(t.cooldown, 0), 0, 30),
+        shardCooldown: clamp(num(t.shardCooldown, 0), 0, 30),
+        targetMode: mode,
+        targetId: null,
+        aimAngle: num(t.aimAngle, 0),
+        recoil: 0,
+        flash: 0,
+        idle: num(t.idle, 0),
+        resonanceLock: 0,
+      };
+      g.pads[pad].tower = tower;
+      g.towers.push(tower);
+    }
+    g.stats.towers = usedUids.size;
+    g.nextTowerId = Math.max(1, Math.round(num(s.nextTowerId, 1)), maxUid + 1);
+
+    // Enemies: copy every live field, defaulting anything missing.
+    let maxEnemyId = 0;
+    for (const rawEnemy of Array.isArray(s.enemies) ? s.enemies : []) {
+      if (!rawEnemy || typeof rawEnemy !== 'object') continue;
+      const e = rawEnemy as Partial<Enemy>;
+      if (typeof e.type !== 'string' || !(e.type in ENEMIES) || e.dead === true) continue;
+      const def = ENEMIES[e.type as EnemyId];
+      const maxHp = Math.max(1, Math.round(num(e.maxHp, def.hp)));
+      const hp = clamp(num(e.hp, maxHp), 0, maxHp);
+      if (hp <= 0) continue;
+      const id = Math.round(num(e.id, 0));
+      const shieldMax = Math.max(0, num(e.shieldMax, def.shield ?? 0));
+      const enemy: Enemy = {
+        id: id > 0 && id <= 1e9 ? id : maxEnemyId + 1,
+        type: e.type as EnemyId,
+        hp,
+        maxHp,
+        armor: Math.max(0, num(e.armor, 0)),
+        speed: Math.max(0.05, num(e.speed, def.speed)),
+        reward: Math.max(0, Math.round(num(e.reward, def.reward))),
+        coreDamage: Math.max(0, Math.round(num(e.coreDamage, def.coreDamage))),
+        pulse: Math.max(0, num(e.pulse, def.pulse)),
+        dist: Math.max(0, num(e.dist, 0)),
+        lane: clamp(num(e.lane, 0), -0.6, 0.6),
+        pos: { x: num(e.pos?.x, 0), y: num(e.pos?.y, 0) },
+        radius: def.radius,
+        dead: false,
+        slowFactor: clamp(num(e.slowFactor, 0), 0, 0.95),
+        slowUntil: Math.max(0, num(e.slowUntil, 0)),
+        markBonus: Math.max(0, num(e.markBonus, 0)),
+        markUntil: Math.max(0, num(e.markUntil, 0)),
+        shield: clamp(num(e.shield, 0), 0, shieldMax),
+        shieldMax,
+        shieldDelay: clamp(num(e.shieldDelay, 0), 0, 30),
+        shieldRegen: Math.max(0, num(e.shieldRegen, def.shieldRegen ?? 0)),
+        shieldFlash: Math.max(0, num(e.shieldFlash, 0)),
+        hpShowUntil: Math.max(0, num(e.hpShowUntil, 0)),
+        hitFlash: Math.max(0, num(e.hitFlash, 0)),
+        auraFlash: Math.max(0, num(e.auraFlash, 0)),
+        resonanceFlash: Math.max(0, num(e.resonanceFlash, 0)),
+        phase: int(e.phase, 1, 1, 3),
+        summonTimer: clamp(num(e.summonTimer, 10), 0, 60),
+        anim: num(e.anim, 0),
+      };
+      maxEnemyId = Math.max(maxEnemyId, enemy.id);
+      g.enemies.push(enemy);
+    }
+    g.nextEnemyId = Math.max(1, Math.round(num(s.nextEnemyId, 1)), maxEnemyId + 1);
+
+    g.fields = (Array.isArray(s.fields) ? s.fields : [])
+      .filter((f): f is PulseField => !!f && typeof f === 'object' && Number.isFinite(f.x) && Number.isFinite(f.y))
+      .map((f) => ({
+        x: f.x,
+        y: f.y,
+        radius: clamp(num(f.radius, GAME.pulseRadius), 0.5, 12),
+        ttl: clamp(num(f.ttl, 1), 0, 60),
+        maxTtl: clamp(num(f.maxTtl, GAME.pulseDuration), 0.1, 60),
+        seed: Math.round(num(f.seed, 1)),
+      }))
+      .filter((f) => f.ttl > 0);
+
+    let maxCacheId = 0;
+    const caches: Cache[] = [];
+    for (const rawCache of Array.isArray(s.caches) ? s.caches : []) {
+      if (!rawCache || typeof rawCache !== 'object') continue;
+      const c = rawCache as Partial<Cache>;
+      if (c.kind !== 'credits' && c.kind !== 'pulse' && c.kind !== 'core') continue;
+      if (!Number.isFinite(c.x) || !Number.isFinite(c.y)) continue;
+      const ttl = clamp(num(c.ttl, 1), 0, 60);
+      if (ttl <= 0) continue;
+      const id = Math.max(1, Math.round(num(c.id, maxCacheId + 1)));
+      maxCacheId = Math.max(maxCacheId, id);
+      caches.push({
+        id,
+        x: c.x as number,
+        y: c.y as number,
+        kind: c.kind,
+        ttl,
+        maxTtl: clamp(num(c.maxTtl, GAME.cacheTtl), ttl, 60),
+      });
+    }
+    g.caches = caches;
+    g.nextCacheId = Math.max(1, Math.round(num(s.nextCacheId, 1)), maxCacheId + 1);
+    g.nextProjectileId = Math.max(1, Math.round(num(s.nextProjectileId, 1)));
+    g.noticeId = Math.max(0, Math.round(num(s.nextNoticeId, 0)));
+    g.lastResonanceFx = num(s.lastResonanceFx, -10);
+
+    if (g.phase === 'wave') {
+      const def = map.waves[g.wave - 1];
+      g.spawnQueue = def ? buildSpawnQueue(def) : [];
+      g.spawnIndex = int(s.spawnIndex, 0, 0, g.spawnQueue.length);
+    } else {
+      g.spawnQueue = [];
+      g.spawnIndex = 0;
+      g.waveElapsed = 0;
+      g.settling = false;
+    }
+
+    // Boons refresh every tower's stats and set the night / economy modifiers.
+    g.recomputeBoons();
+    g.selectedUid = null;
+    g.buildType = null;
+    g.hoverPad = -1;
+    g.notices = [];
+    g.announcement = null;
+    g.projectiles = [];
+    g.blasts = [];
+    g.beams = [];
+    g.floaters = [];
+    g.fx = [];
+    g.audioQueue = [];
+    g.result = null;
+    g.notify(g.phase === 'prep' ? 'Battle resumed — make ready at dawn.' : 'Battle resumed — hold the line.', 'info');
+    return g;
   }
 
   drainAudio(): SfxName[] {

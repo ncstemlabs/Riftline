@@ -331,7 +331,7 @@ export class Renderer {
     const anim = game.paused ? 0 : Math.min(0.1, dt * game.speed);
     this.t += anim;
     const ctx = this.ctx;
-    const shake = game.shake;
+    const shake = game.shake * game.shakeScale;
     this.cam.shakeX = shake > 0.01 ? (Math.random() - 0.5) * 16 * shake : 0;
     this.cam.shakeY = shake > 0.01 ? (Math.random() - 0.5) * 10 * shake : 0;
 

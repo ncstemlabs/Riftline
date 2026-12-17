@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ATTUNEMENTS, type SaveData } from '../game/save';
+import { ACHIEVEMENTS, ATTUNEMENTS, type AchievementDef, type SaveData, type StoredRun } from '../game/save';
 import type { MatchResult } from '../game/sim';
 import { MAPS, getMap } from '../game/maps';
 import type { AudioEngine } from '../game/audio';
@@ -113,24 +113,33 @@ export function MainMenu({
   save,
   map,
   audio,
+  syncLinked,
+  activeRun,
+  onResume,
   onPlay,
   onMaps,
   onCollection,
+  onSync,
   onHowTo,
   onSettings,
 }: {
   save: SaveData;
   map: ReturnType<typeof getMap>;
   audio: AudioEngine;
+  syncLinked: boolean;
+  activeRun: StoredRun | null;
+  onResume: () => void;
   onPlay: () => void;
   onMaps: () => void;
   onCollection: () => void;
+  onSync: () => void;
   onHowTo: () => void;
   onSettings: () => void;
 }) {
   const best = save.best[map.id];
+  const runMap = activeRun ? getMap(activeRun.mapId) : null;
   return (
-    <div className="screen menu-screen">
+    <div className={`screen menu-screen${activeRun ? ' has-run' : ''}`}>
       <div className="screen-backdrop menu-backdrop">
         <MapPreview map={map} />
       </div>
@@ -162,16 +171,47 @@ export function MainMenu({
         <p className="game-tagline">The rifts are open. Hold the line.</p>
 
         <nav className="menu-buttons" aria-label="Main menu">
-          <button
-            className="btn btn-primary btn-menu"
-            onClick={() => {
-              audio.play('click');
-              onPlay();
-            }}
-          >
-            <Icon name="play" size={17} />
-            Play
-          </button>
+          {activeRun && runMap ? (
+            <button
+              className="btn btn-primary btn-menu btn-menu-resume"
+              onClick={() => {
+                audio.play('click');
+                onResume();
+              }}
+            >
+              <Icon name="play" size={17} />
+              <span className="menu-resume-copy">
+                <strong>Resume battle</strong>
+                <em>
+                  {runMap.name} · Day {activeRun.summary.day} of 12 · Core {activeRun.summary.coreHp}/{activeRun.summary.coreMax}
+                </em>
+              </span>
+            </button>
+          ) : (
+            <button
+              className="btn btn-primary btn-menu"
+              onClick={() => {
+                audio.play('click');
+                onPlay();
+              }}
+            >
+              <Icon name="play" size={17} />
+              Play
+            </button>
+          )}
+          {activeRun && (
+            <button
+              className="btn btn-menu btn-menu-newrun"
+              onClick={() => {
+                if (!window.confirm('Start a new run? Your saved battle will be discarded.')) return;
+                audio.play('click');
+                onPlay();
+              }}
+            >
+              <Icon name="sword" size={17} />
+              New run
+            </button>
+          )}
           <button
             className="btn btn-menu"
             onClick={() => {
@@ -191,6 +231,16 @@ export function MainMenu({
           >
             <Icon name="sword" size={17} />
             Tower collection
+          </button>
+          <button
+            className={`btn btn-menu${syncLinked ? ' is-linked' : ''}`}
+            onClick={() => {
+              audio.play('click');
+              onSync();
+            }}
+          >
+            <Icon name="cloud" size={17} />
+            Save &amp; sync
           </button>
           <button
             className="btn btn-menu"
@@ -326,18 +376,27 @@ export function MapsScreen({
 
 export function CollectionScreen({
   save,
+  notice,
   onBuy,
   onBack,
 }: {
   save: SaveData;
+  notice?: string | null;
   onBuy: (id: string) => void;
   onBack: () => void;
 }) {
   return (
     <SubScreen map={getMap('enchanted-forest')} eyebrow="The armory" title="Tower collection" save={save} onBack={onBack} wide>
       <p className="screen-lede">
-        Four foundations, two specialisations each. Commit to a branch to shape how a tower fights.
+        Four foundations, two specialisations each. Commit to a branch to shape how a tower fights, then spend shards
+        and fill the Warden&apos;s log.
       </p>
+      {notice && (
+        <div className="collection-notice" role="status">
+          <Icon name="trophy" size={15} />
+          <span>{notice}</span>
+        </div>
+      )}
       <div className="collection-grid">
         {TOWER_ORDER.map((id) => {
           const def = TOWERS[id];
@@ -418,6 +477,61 @@ export function CollectionScreen({
           })}
         </div>
       </section>
+
+      <section className="log-section">
+        <div className="section-heading">
+          <div>
+            <span className="eyebrow">Trophies</span>
+            <h2>Warden&apos;s log</h2>
+          </div>
+          <p>
+            {save.achievements.length} of {ACHIEVEMENTS.length} earned. Each one pays Rift Shards.
+          </p>
+        </div>
+        <div className="log-grid">
+          {ACHIEVEMENTS.map((a) => {
+            const unlocked = save.achievements.includes(a.id);
+            const { value, target } = a.goal(save);
+            const shown = Math.min(value, target);
+            const pct = unlocked ? 100 : Math.max(0, Math.min(100, Math.round((value / target) * 100)));
+            return (
+              <article className={`log-card panel${unlocked ? ' unlocked' : ''}`} key={a.id}>
+                <div className="log-head">
+                  <span className="log-icon">
+                    <Icon name={a.icon} size={18} />
+                  </span>
+                  {unlocked ? (
+                    <span className="log-earned">
+                      <Icon name="check" size={12} /> Earned
+                    </span>
+                  ) : (
+                    <span className="log-reward">
+                      <Icon name="shard" size={12} /> +{a.reward}
+                    </span>
+                  )}
+                </div>
+                <h3>{a.name}</h3>
+                <p>{a.blurb}</p>
+                <div
+                  className="log-progress"
+                  role="progressbar"
+                  aria-label={`${a.name} progress`}
+                  aria-valuemin={0}
+                  aria-valuemax={target}
+                  aria-valuenow={shown}
+                >
+                  <span aria-hidden="true">
+                    <i style={{ width: `${pct}%` }} />
+                  </span>
+                  <em>
+                    {shown} / {target}
+                  </em>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
     </SubScreen>
   );
 }
@@ -440,12 +554,16 @@ export function HowToPlayScreen({ save, onBack }: { save: SaveData; onBack: () =
 export function SettingsScreen({
   save,
   audio,
+  syncKey,
+  onOpenSync,
   onChange,
   onReset,
   onBack,
 }: {
   save: SaveData;
   audio: AudioEngine;
+  syncKey: string | null;
+  onOpenSync: () => void;
   onChange: (settings: SaveData['settings']) => void;
   onReset: () => void;
   onBack: () => void;
@@ -453,6 +571,24 @@ export function SettingsScreen({
   return (
     <SubScreen map={getMap('enchanted-forest')} eyebrow="Preferences" title="Settings" save={save} onBack={onBack}>
       <div className="settings-layout">
+        <section className="settings-card panel ornate">
+          <h2 className="settings-title">
+            <Icon name="cloud" size={18} /> Progress &amp; sync
+          </h2>
+          <p className="settings-note">
+            {syncKey
+              ? 'Linked with a Rift Key. Progress saves on this device and syncs with your other browsers automatically.'
+              : 'Saved on this device in two places. To share progress with another browser or your home-screen app, link them with a Rift Key.'}
+          </p>
+          <div className="settings-row">
+            <span>{syncKey ? 'Rift Key linked' : 'Not linked yet'}</span>
+            <button className="btn btn-small" onClick={onOpenSync}>
+              <Icon name="cloud" size={14} />
+              {syncKey ? 'Manage sync' : 'Set up sync'}
+            </button>
+          </div>
+        </section>
+
         <section className="settings-card panel ornate">
           <h2 className="settings-title">
             <Icon name="sound" size={18} /> Audio
@@ -506,6 +642,30 @@ export function SettingsScreen({
             In battle you can drag to pan the map, use the mouse wheel or a pinch to zoom, and press F for full
             screen.
           </p>
+          <div className="settings-toggles">
+            <label className="settings-check">
+              <input
+                type="checkbox"
+                checked={save.settings.screenShake}
+                onChange={(e) => onChange({ ...save.settings, screenShake: e.target.checked })}
+              />
+              <span>
+                <strong>Screen shake</strong>
+                <em>Shake the camera when shells land and the core is hit.</em>
+              </span>
+            </label>
+            <label className="settings-check">
+              <input
+                type="checkbox"
+                checked={save.settings.haptics}
+                onChange={(e) => onChange({ ...save.settings, haptics: e.target.checked })}
+              />
+              <span>
+                <strong>Vibration</strong>
+                <em>Short buzz on core hits and boss moments. Android only.</em>
+              </span>
+            </label>
+          </div>
         </section>
 
         <section className="settings-card panel ornate">
@@ -546,6 +706,12 @@ export function SettingsScreen({
             <li>
               <strong>Day intel</strong> — tap the Next day card for the exact health, armour, speed and reward of every enemy in the coming day.
             </li>
+            <li>
+              <strong>Resume a battle</strong> — the fight saves on this device as you play. Leave through the pause menu and choose Resume battle on the main menu later.
+            </li>
+            <li>
+              <strong>Link your browsers</strong> — open Save &amp; sync, create a Rift Key, and enter the same key on your other browser or home-screen app. Progress then stays together everywhere.
+            </li>
           </ul>
           <p className="help-keys">1–4 build · Q pulse · U upgrade · S sell · H help · Space pause · F full screen · Esc cancel</p>
         </section>
@@ -575,7 +741,7 @@ export function SettingsScreen({
           <div className="settings-danger">
             <div>
               <strong>Reset progression</strong>
-              <p>Erases shards, attunements and best records. This cannot be undone.</p>
+              <p>Erases shards, attunements, best records and trophies. Settings stay. This cannot be undone.</p>
             </div>
             <button className="btn btn-small btn-danger" onClick={onReset}>
               Reset
@@ -584,7 +750,8 @@ export function SettingsScreen({
         </section>
       </div>
       <p className="settings-footnote">
-        Progress is stored locally in this browser. No account is needed.
+        Progress is stored on this device and backed up in the browser. Link browsers with a Rift Key to share one
+        save. No account is needed.
       </p>
     </SubScreen>
   );
@@ -592,11 +759,15 @@ export function SettingsScreen({
 
 export function ResultsOverlay({
   result,
+  unlocked = [],
+  nextMapName = null,
   onContinue,
   onRetry,
   onMenu,
 }: {
   result: MatchResult;
+  unlocked?: AchievementDef[];
+  nextMapName?: string | null;
   onContinue: () => void;
   onRetry: () => void;
   onMenu: () => void;
@@ -648,19 +819,57 @@ export function ResultsOverlay({
           </div>
         </div>
 
+        <div className="result-highlights" aria-label="Run highlights">
+          <span>
+            <Icon name="flame" size={13} /> Best fury ×{result.furyBest}
+          </span>
+          <span>
+            <Icon name="heart" size={13} /> {result.boons.length} {result.boons.length === 1 ? 'boon' : 'boons'}
+          </span>
+          <span>
+            <Icon name="coin" size={13} /> {result.caches} {result.caches === 1 ? 'cache' : 'caches'}
+          </span>
+        </div>
+
+        {unlocked.length > 0 && (
+          <div className="result-unlocks" role="status">
+            <span className="eyebrow">Warden&apos;s log unlocked</span>
+            {unlocked.map((a) => (
+              <div className="result-unlock" key={a.id}>
+                <Icon name={a.icon} size={15} />
+                <strong>{a.name}</strong>
+                <em>+{a.reward} shards</em>
+              </div>
+            ))}
+          </div>
+        )}
+
         <div className="result-actions">
           {victory ? (
-            <button className="btn btn-primary" onClick={onContinue}>
-              Continue
-            </button>
+            nextMapName ? (
+              <>
+                <button className="btn btn-primary" onClick={onContinue}>
+                  Next map: {nextMapName}
+                </button>
+                <button className="btn btn-ghost" onClick={onMenu}>
+                  Return to menu
+                </button>
+              </>
+            ) : (
+              <button className="btn btn-primary" onClick={onMenu}>
+                Return to menu
+              </button>
+            )
           ) : (
-            <button className="btn btn-primary" onClick={onRetry}>
-              Retry
-            </button>
+            <>
+              <button className="btn btn-primary" onClick={onRetry}>
+                Retry
+              </button>
+              <button className="btn btn-ghost" onClick={onMenu}>
+                Return to menu
+              </button>
+            </>
           )}
-          <button className="btn btn-ghost" onClick={onMenu}>
-            Return to menu
-          </button>
         </div>
         <p className="result-note">
           Resonance procs: {result.resonance} · Towers built: {result.towers} · Time {formatTime(result.duration)}

@@ -2,7 +2,27 @@
 
 import { BOONS, ENEMIES, GAME, TOWERS, enemyPreviewStats, towerStats, type TowerId } from '../src/game/config';
 import { MAPS } from '../src/game/maps';
-import { Game } from '../src/game/sim';
+import { Game, type GameRunState, type MatchResult } from '../src/game/sim';
+import {
+  ACHIEVEMENTS,
+  ATTUNEMENTS,
+  applyResult,
+  buyAttunement,
+  collectAchievements,
+  defaultSave,
+  hasProgress,
+  normalizeSave,
+  touchSave,
+} from '../src/game/save';
+import {
+  decodeSaveCode,
+  encodeSaveCode,
+  generateRiftKey,
+  normalizeRiftKey,
+  reconcileSave,
+  shareLinkFor,
+  type SyncFetch,
+} from '../src/game/sync';
 import { closestOnTrack, dist, distToPolyline, sampleTrack } from '../src/game/geom';
 
 let failures = 0;
@@ -479,10 +499,355 @@ function cycleTests(): void {
   check('tapping the cache claims its reward', claimed, cache ? `kind ${cache.kind}` : 'no cache');
 }
 
-validateMaps();
-mechanicsTests();
-cycleTests();
-runBalance();
+function makeResult(over: Partial<MatchResult> = {}): MatchResult {
+  const map = MAPS[0];
+  return {
+    mapId: map.id,
+    mapName: map.name,
+    victory: false,
+    waves: 0,
+    kills: 0,
+    creditsEarned: 0,
+    shards: 0,
+    stars: 0,
+    coreHp: 20,
+    coreMax: 20,
+    duration: 120,
+    towers: 4,
+    resonance: 0,
+    difficulty: map.difficulty,
+    furyBest: 0,
+    caches: 0,
+    boons: [],
+    ...over,
+  };
+}
 
-console.log(`\n${failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECK(S) FAILED`}`);
-process.exit(failures === 0 ? 0 : 1);
+function saveTests(): void {
+  console.log('\n=== SAVE, ACHIEVEMENTS AND HELPERS ===');
+  const old = {
+    version: 1,
+    shards: 42,
+    attunements: ['reservoir', 'not-a-real-attunement'],
+    best: { 'enchanted-forest': { bestWave: 5, victory: false, stars: 0, runs: 2 } },
+    settings: { music: 2, sfx: -1 },
+    totals: { kills: 10, runs: 2, victories: 0, credits: 100 },
+  };
+  const migrated = normalizeSave(old);
+  check(
+    'an old v1 save migrates with progress and safe defaults',
+    migrated.version === 2 &&
+      migrated.shards === 42 &&
+      migrated.attunements.length === 1 &&
+      migrated.best['enchanted-forest'].bestWave === 5 &&
+      migrated.settings.music === 1 &&
+      migrated.settings.sfx === 0 &&
+      migrated.settings.screenShake === true &&
+      migrated.settings.haptics === true &&
+      migrated.totals.bestFury === 0 &&
+      migrated.achievements.length === 0,
+  );
+  const legacy = normalizeSave({
+    version: 1,
+    shards: 0,
+    best: { 'enchanted-forest': { bestWave: 12, victory: true, stars: 3, runs: 3 } },
+  });
+  const legacyUnlocked = collectAchievements(legacy, 700).unlocked.map((a) => a.id);
+  check(
+    'a v1 save without totals still counts its wins and runs',
+    legacy.totals.runs === 3 &&
+      legacy.totals.victories === 1 &&
+      legacyUnlocked.includes('first_victory') &&
+      legacyUnlocked.includes('three_stars'),
+    `runs ${legacy.totals.runs}, wins ${legacy.totals.victories}, unlocked ${legacyUnlocked.join(', ')}`,
+  );
+  const corrupt = normalizeSave({
+    shards: 'lots',
+    best: { x: { bestWave: 99, stars: -5 } },
+    settings: { screenShake: false },
+    achievements: ['first_victory', 'nope', 'first_victory'],
+  });
+  check(
+    'corrupt values are repaired',
+    corrupt.shards === 0 &&
+      corrupt.achievements.length === 1 &&
+      corrupt.settings.screenShake === false &&
+      corrupt.best.x.stars === 0 &&
+      corrupt.best.x.bestWave === 12,
+  );
+  check('a fresh save has no progress yet', !hasProgress(defaultSave()));
+  const stamped = touchSave(migrated, 123456);
+  check('touchSave stamps the change time', stamped.updatedAt === 123456 && migrated.updatedAt === 0);
+
+  const win = makeResult({
+    victory: true,
+    waves: 12,
+    stars: 3,
+    kills: 100,
+    creditsEarned: 2000,
+    shards: 50,
+    coreHp: 18,
+    furyBest: 12,
+    caches: 5,
+    boons: ['honed', 'rhythm', 'farsight', 'lantern', 'bounty'],
+  });
+  const afterWin = applyResult(defaultSave(), win, 1000);
+  const unlockedWin = collectAchievements(afterWin, 2000);
+  const winIds = unlockedWin.unlocked.map((a) => a.id);
+  check(
+    'a strong victory unlocks its trophies',
+    ['first_victory', 'three_stars', 'fury_12', 'cache_hunter', 'boon_taker'].every((id) => winIds.includes(id)),
+    winIds.join(', '),
+  );
+  check(
+    'trophies pay shards exactly once',
+    unlockedWin.save.shards === 50 + 15 + 25 + 20 + 15 + 15 &&
+      ACHIEVEMENTS.length === 10 &&
+      collectAchievements(unlockedWin.save, 3000).unlocked.length === 0 &&
+      collectAchievements(unlockedWin.save, 3000).save.shards === unlockedWin.save.shards,
+    `${unlockedWin.save.shards} shards`,
+  );
+
+  let withMaps = unlockedWin.save;
+  for (const [i, m] of MAPS.entries()) {
+    withMaps = applyResult(
+      withMaps,
+      makeResult({
+        mapId: m.id,
+        mapName: m.name,
+        victory: true,
+        waves: 12,
+        stars: 3,
+        kills: 50,
+        shards: 45,
+        coreHp: 20,
+        difficulty: m.difficulty,
+      }),
+      4000 + i,
+    );
+  }
+  const unlockedMaps = collectAchievements(withMaps, 5000);
+  check(
+    'clearing and three-starring every map unlocks World Warden and Living Legend',
+    unlockedMaps.unlocked.map((a) => a.id).sort().join(',') === 'all_stars,world_warden',
+    unlockedMaps.unlocked.map((a) => a.id).join(', '),
+  );
+  let rich = { ...unlockedMaps.save, shards: 10000 };
+  for (const a of ATTUNEMENTS) rich = buyAttunement(rich, a.id, 5500)!;
+  const armory = collectAchievements(rich, 6000);
+  const totalCost = ATTUNEMENTS.reduce((sum, a) => sum + a.cost, 0);
+  check(
+    'buying every attunement unlocks Fully Attuned',
+    armory.unlocked.length === 1 &&
+      armory.unlocked[0].id === 'full_armory' &&
+      armory.save.shards === 10000 - totalCost + armory.unlocked[0].reward,
+    `${armory.save.shards} shards left`,
+  );
+}
+
+function runSaveTests(): void {
+  console.log('\n=== RESUME A BATTLE ===');
+  const map = MAPS[0];
+  const prep = new Game(map);
+  prep.boonChoices = BOONS.filter((b) => b.id === 'farsight');
+  prep.pickBoon('farsight');
+  prep.credits = 5000;
+  prep.placeTower(0, 'ranger');
+  prep.upgradeTower(prep.towers[0].uid, 'A');
+  const prepState = JSON.parse(JSON.stringify(prep.exportRun())) as GameRunState;
+  const prepAgain = Game.restore(map, {}, prepState);
+  check(
+    'a dawn save restores towers and taken boons',
+    !!prepAgain &&
+      prepAgain.phase === 'prep' &&
+      prepAgain.towers.length === 1 &&
+      prepAgain.towers[0].branch === 'A' &&
+      prepAgain.boons.includes('farsight') &&
+      prepAgain.towers[0].stats.range === prep.towers[0].stats.range &&
+      prepAgain.boonChoices.length === 0,
+    prepAgain ? `range ${prepAgain.towers[0].stats.range.toFixed(2)}` : 'restore failed',
+  );
+  check(
+    'a restored dawn can start its day',
+    !!prepAgain && (prepAgain.startWave(true), prepAgain.phase === 'wave'),
+  );
+  const draft = new Game(map);
+  draft.placeTower(0, 'ranger');
+  const draftAgain = Game.restore(map, {}, JSON.parse(JSON.stringify(draft.exportRun())) as GameRunState);
+  check(
+    'the boon draft is still waiting after a restore',
+    !!draftAgain &&
+      draftAgain.phase === 'prep' &&
+      draftAgain.boonChoices.length === 3 &&
+      draftAgain.boonChoices.map((b) => b.id).join() === draft.boonChoices.map((b) => b.id).join(),
+    draftAgain ? draftAgain.boonChoices.map((b) => b.name).join(', ') : 'restore failed',
+  );
+
+  // Mid-boss-day save: enemies, boss shield/health and wave timing must survive.
+  const bossGame = new Game(map);
+  bossGame.boonChoices = BOONS.filter((b) => b.id === 'honed');
+  bossGame.pickBoon('honed');
+  bossGame.credits = 5000;
+  bossGame.placeTower(0, 'ranger');
+  bossGame.placeTower(1, 'frostwell');
+  bossGame.upgradeTower(bossGame.towers[0].uid, 'A');
+  bossGame.wave = GAME.maxWaves - 1;
+  bossGame.startWave(false);
+  for (let i = 0; i < 320; i++) bossGame.update(0.05);
+  const liveBoss = bossGame.snapshot().boss;
+  const state = JSON.parse(JSON.stringify(bossGame.exportRun())) as GameRunState;
+  const restored = Game.restore(map, {}, state);
+  const savedBoss = restored?.snapshot().boss;
+  check(
+    'a live boss day restores enemies, boss health and tower stats',
+    !!restored &&
+      restored.phase === 'wave' &&
+      restored.wave === GAME.maxWaves &&
+      restored.enemies.length === bossGame.enemies.length &&
+      restored.credits === bossGame.credits &&
+      restored.coreHp === bossGame.coreHp &&
+      restored.towers.length === 2 &&
+      restored.towers[0].stats.damage === bossGame.towers[0].stats.damage &&
+      !!liveBoss &&
+      !!savedBoss &&
+      savedBoss.hp === liveBoss.hp &&
+      savedBoss.shield === liveBoss.shield &&
+      savedBoss.phase === liveBoss.phase &&
+      restored.snapshot().activeWave?.boss === true,
+    restored && savedBoss ? `hp ${savedBoss.hp}, shield ${savedBoss.shield.toFixed(1)}, ${restored.enemies.length} enemies` : 'restore failed',
+  );
+  if (restored) {
+    const beforeTime = restored.time;
+    for (let i = 0; i < 240; i++) restored.update(0.05);
+    check(
+      'a restored battle keeps simulating cleanly',
+      restored.time > beforeTime + 11 && restored.enemies.length > 0 && restored.coreHp > 0,
+      `t ${restored.time.toFixed(1)}s, ${restored.enemies.length} enemies, core ${restored.coreHp}`,
+    );
+  }
+  check(
+    'invalid or finished runs are rejected',
+    Game.restore(map, {}, null) === null &&
+      Game.restore(map, {}, { v: 1, phase: 'prep', wave: 0, coreHp: 0, coreMax: 20, credits: 0 }) === null &&
+      bossGame.exportRun() !== null &&
+      (() => {
+        const ended = new Game(map);
+        ended.phase = 'lost';
+        return ended.exportRun() === null;
+      })(),
+  );
+}
+
+async function syncTests(): Promise<void> {
+  console.log('\n=== RIFT KEYS, BACKUP CODES AND CLOUD RECONCILE ===');
+  const key = generateRiftKey();
+  check(
+    'a Rift Key is generated in the readable format',
+    /^RIFT(-[0-9A-HJKMNP-TV-Z]{4}){4}$/.test(key) && normalizeRiftKey(key) === key && generateRiftKey() !== key,
+    key,
+  );
+  check(
+    'typed keys accept lowercase, missing dashes and common letter mix-ups',
+    normalizeRiftKey(key.slice(5).replace(/-/g, '').toLowerCase()) === key &&
+      normalizeRiftKey('rift-000o-000i-000l-1111') === 'RIFT-0000-0001-0001-1111',
+  );
+  const link = shareLinkFor(key, 'https://riftline.example/');
+  check('a share link carries the Rift Key', link === `https://riftline.example/#sync=${encodeURIComponent(key)}` && normalizeRiftKey(link) === key);
+  check(
+    'bad Rift Keys are rejected',
+    normalizeRiftKey('RIFT-1234') === null && normalizeRiftKey('RIFT-UUUU-UUUU-UUUU-UUUU') === null && normalizeRiftKey('') === null,
+  );
+
+  const sample = collectAchievements(
+    applyResult(defaultSave(), makeResult({ victory: true, waves: 12, stars: 3, shards: 40, coreHp: 17, furyBest: 6 }), 1000),
+    1500,
+  ).save;
+  const code = encodeSaveCode(sample);
+  const decoded = decodeSaveCode(code);
+  check(
+    'a backup code round-trips the whole save',
+    code.startsWith('RIFT1-') && !!decoded && decoded.shards === sample.shards && decoded.achievements.join() === sample.achievements.join() && decoded.best[mapIdOf(0)]?.victory === true,
+  );
+  check(
+    'a damaged backup code is refused',
+    decodeSaveCode('RIFT1-@@@') === null && decodeSaveCode('not a real code') === null && decodeSaveCode('') === null,
+  );
+
+  // Fake MantleDB: same URL per Rift Key, JSON records, 404 when empty.
+  const store = new Map<string, string>();
+  const fakeFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    const method = (init?.method ?? 'GET').toUpperCase();
+    if (method === 'POST') {
+      store.set(url, String(init?.body ?? ''));
+      return new Response(JSON.stringify({ success: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    const raw = store.get(url);
+    if (!raw) return new Response(JSON.stringify({ error: 'Path not found' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+    return new Response(raw, { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }) as SyncFetch;
+
+  const first = await reconcileSave(key, sample, fakeFetch);
+  check('the first sync uploads the save', first.action === 'pushed' && store.size === 1, first.action);
+  const record = JSON.parse([...store.values()][0]) as { v: number; iv: string; data: string; at: number };
+  check(
+    'the cloud record is encrypted and contains no readable save data',
+    record.v === 1 &&
+      typeof record.iv === 'string' &&
+      typeof record.data === 'string' &&
+      !JSON.stringify(record).includes('shards') &&
+      !JSON.stringify(record).includes(sample.achievements[0] ?? 'achievements'),
+  );
+  const second = await reconcileSave(key, defaultSave(), fakeFetch);
+  check(
+    'another browser pulls the newer cloud save',
+    second.action === 'pulled' &&
+      second.save.shards === sample.shards &&
+      second.save.achievements.join() === sample.achievements.join() &&
+      second.save.best[mapIdOf(0)]?.victory === true,
+    `${second.save.shards} shards`,
+  );
+  const noop = await reconcileSave(key, second.save, fakeFetch);
+  check('matching saves do not write again', noop.action === 'none' && store.size === 1);
+  const newer = touchSave({ ...second.save, shards: second.save.shards + 7, attunements: ['reservoir'] }, second.save.updatedAt + 1000);
+  const pushed = await reconcileSave(key, newer, fakeFetch);
+  check('a newer local change uploads', pushed.action === 'pushed' && store.size === 1, pushed.action);
+  const back = await reconcileSave(key, sample, fakeFetch);
+  check(
+    'the first browser receives the later change',
+    back.action === 'pulled' && back.save.shards === newer.shards && back.save.attunements.includes('reservoir'),
+    back.action,
+  );
+  const stamped = await reconcileSave(generateRiftKey(), defaultSave(), fakeFetch);
+  check('an untimestamped save is stamped on first upload', stamped.action === 'pushed' && stamped.save.updatedAt > 0);
+  const url = [...store.keys()][0];
+  const tampered = JSON.parse(store.get(url)!) as { data: string };
+  tampered.data = tampered.data.slice(0, -2) + (tampered.data.endsWith('AA') ? 'BB' : 'AA');
+  store.set(url, JSON.stringify(tampered));
+  let refused = false;
+  try {
+    await reconcileSave(key, sample, fakeFetch);
+  } catch {
+    refused = true;
+  }
+  check('tampered ciphertext is refused instead of loaded', refused);
+}
+
+function mapIdOf(index: number): string {
+  return MAPS[index % MAPS.length].id;
+}
+
+async function main(): Promise<void> {
+  validateMaps();
+  mechanicsTests();
+  cycleTests();
+  runBalance();
+  saveTests();
+  runSaveTests();
+  await syncTests();
+
+  console.log(`\n${failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECK(S) FAILED`}`);
+  process.exit(failures === 0 ? 0 : 1);
+}
+
+void main();

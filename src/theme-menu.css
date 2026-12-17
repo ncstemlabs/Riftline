@@ -1604,3 +1604,1001 @@
   font-family: var(--sans);
   text-transform: none;
 }
+
+/* =====================================================================
+   Save, resume and Warden's log additions
+   ===================================================================== */
+
+/* ---------------------------------------------------------- resume on menu */
+
+.app-stage .menu-resume-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  line-height: 1.15;
+  text-align: left;
+}
+
+.app-stage .btn-primary.btn-menu .menu-resume-copy strong {
+  font-family: var(--sans);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #2b1a05;
+}
+
+.app-stage .btn-primary.btn-menu .menu-resume-copy em {
+  font-family: var(--sans);
+  font-style: normal;
+  font-size: 10.2px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: rgba(62, 36, 5, 0.82);
+  white-space: normal;
+}
+
+.app-stage .btn-primary.btn-menu-resume {
+  padding-top: 7px;
+  padding-bottom: 7px;
+  min-height: 50px;
+}
+
+.app-stage .btn-menu-newrun {
+  min-height: 36px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  background: rgba(255, 255, 255, 0.045);
+  color: rgba(236, 242, 252, 0.92);
+  font-size: 13px;
+}
+
+.app-stage .btn-menu-newrun > svg {
+  width: 26px;
+  height: 26px;
+  padding: 5px;
+}
+
+.app-stage .btn-menu.is-linked > svg {
+  color: #a8ffe8;
+  background: linear-gradient(180deg, rgba(95, 224, 192, 0.26), rgba(95, 224, 192, 0.07));
+  border-color: rgba(95, 224, 192, 0.4);
+}
+
+.app-stage .btn-primary.btn-menu.is-linked > svg {
+  color: #3a2205;
+  background: linear-gradient(180deg, rgba(70, 40, 6, 0.24), rgba(70, 40, 6, 0.08));
+  border-color: rgba(90, 50, 5, 0.32);
+}
+
+.app-stage .menu-screen.has-run .menu-battlefield {
+  display: none;
+}
+
+/* ------------------------------------------------------------- sync screen */
+
+.app-stage .sync-screen .screen-lede {
+  margin-bottom: 11px;
+}
+
+.app-stage .sync-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 9px 11px;
+  border-radius: 14px;
+  border: 1px solid rgba(95, 224, 192, 0.38);
+  background: linear-gradient(180deg, rgba(24, 62, 64, 0.78), rgba(8, 22, 26, 0.9));
+  font-family: var(--sans);
+  font-size: 11px;
+  line-height: 1.48;
+  color: #dcfff5;
+  text-transform: none;
+}
+
+.app-stage .sync-hint svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--jade);
+}
+
+.app-stage .sync-card {
+  position: relative;
+  display: grid;
+  gap: 9px;
+  padding: 13px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: linear-gradient(170deg, rgba(18, 30, 54, 0.92), rgba(7, 12, 24, 0.97));
+  box-shadow: 0 18px 40px -22px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.app-stage .sync-card.is-linked {
+  border-color: rgba(95, 224, 192, 0.34);
+  background:
+    radial-gradient(100% 60% at 0% 0%, rgba(95, 224, 192, 0.13), rgba(95, 224, 192, 0) 60%),
+    linear-gradient(170deg, rgba(16, 34, 50, 0.93), rgba(7, 14, 24, 0.98));
+}
+
+.app-stage .sync-state-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.app-stage .sync-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #eaf2ff;
+  white-space: nowrap;
+  text-transform: none;
+}
+
+.app-stage .sync-badge.synced {
+  color: #b9ffe9;
+  border-color: rgba(95, 224, 192, 0.45);
+  background: rgba(95, 224, 192, 0.14);
+}
+
+.app-stage .sync-badge.syncing {
+  color: #ffe8b6;
+  border-color: rgba(242, 200, 121, 0.45);
+  background: rgba(242, 200, 121, 0.13);
+}
+
+.app-stage .sync-badge.syncing svg {
+  animation: rlSpin 1.2s linear infinite;
+}
+
+.app-stage .sync-badge.offline {
+  color: #ffcabf;
+  border-color: rgba(255, 129, 114, 0.45);
+  background: rgba(255, 129, 114, 0.13);
+}
+
+@keyframes rlSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.app-stage .sync-count {
+  font-family: var(--sans);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(190, 204, 226, 0.88);
+  text-transform: none;
+}
+
+.app-stage .sync-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.03em;
+  color: var(--text);
+}
+
+.app-stage .sync-copy {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 11.4px;
+  line-height: 1.55;
+  color: rgba(208, 220, 238, 0.94);
+  text-transform: none;
+}
+
+.app-stage .sync-card .btn,
+.app-stage .sync-details .btn {
+  font-family: var(--sans);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-transform: none;
+}
+
+.app-stage .sync-card .btn.btn-small,
+.app-stage .sync-details .btn.btn-small {
+  padding: 8px 11px;
+  border-radius: 11px;
+  font-size: 11.2px;
+}
+
+.app-stage .btn.sync-primary {
+  width: 100%;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  font-size: 13px;
+}
+
+.app-stage .sync-or {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--sans);
+  font-size: 9.4px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: rgba(174, 190, 216, 0.78);
+}
+
+.app-stage .sync-or::before,
+.app-stage .sync-or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.app-stage .sync-join {
+  display: grid;
+  gap: 6px;
+}
+
+.app-stage .sync-join label,
+.app-stage .sync-details-body label {
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(242, 200, 121, 0.92);
+}
+
+.app-stage .sync-input-row {
+  display: flex;
+  align-items: stretch;
+  gap: 7px;
+}
+
+.app-stage .sync-input-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 10px 11px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(4, 9, 18, 0.74);
+  color: #f4f8ff;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.app-stage .sync-input-row input::placeholder {
+  color: rgba(158, 176, 202, 0.52);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.app-stage .sync-input-row input:focus {
+  outline: none;
+  border-color: rgba(242, 200, 121, 0.78);
+  box-shadow: 0 0 0 3px rgba(242, 200, 121, 0.16);
+}
+
+.app-stage .sync-input-row .btn {
+  flex: 0 0 auto;
+  justify-content: center;
+  gap: 5px;
+  min-height: 42px;
+  padding: 0 14px;
+}
+
+.app-stage .sync-fine {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 10.2px;
+  line-height: 1.5;
+  color: rgba(178, 194, 218, 0.88);
+  text-transform: none;
+}
+
+.app-stage .sync-key-box {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(242, 200, 121, 0.34);
+  background: linear-gradient(180deg, rgba(242, 200, 121, 0.13), rgba(242, 200, 121, 0.03));
+  text-align: center;
+}
+
+.app-stage .sync-key-box .eyebrow {
+  font-family: var(--sans);
+  font-size: 8.8px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(242, 200, 121, 0.88);
+}
+
+.app-stage .sync-key-box code {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #fff4d8;
+  word-break: break-all;
+  user-select: all;
+  -webkit-user-select: all;
+}
+
+.app-stage .sync-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.app-stage .sync-actions .btn {
+  width: 100%;
+  justify-content: center;
+  gap: 5px;
+  min-height: 38px;
+}
+
+.app-stage .sync-actions .btn-primary {
+  grid-column: 1 / -1;
+}
+
+.app-stage .sync-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  font-family: var(--sans);
+  font-size: 10.2px;
+  color: rgba(178, 196, 220, 0.88);
+  text-transform: none;
+}
+
+.app-stage .sync-unlink {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 2px 0;
+  font-family: var(--sans);
+  font-size: 10.2px;
+  font-weight: 600;
+  color: rgba(255, 192, 180, 0.92);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.app-stage .sync-error,
+.app-stage .sync-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  font-family: var(--sans);
+  font-size: 10.8px;
+  line-height: 1.46;
+  text-transform: none;
+}
+
+.app-stage .sync-error svg,
+.app-stage .sync-notice svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.app-stage .sync-error {
+  border: 1px solid rgba(255, 129, 114, 0.42);
+  background: rgba(255, 110, 96, 0.13);
+  color: #ffd4ca;
+}
+
+.app-stage .sync-error svg {
+  color: #ffb3a6;
+}
+
+.app-stage .sync-notice {
+  border: 1px solid rgba(95, 224, 192, 0.36);
+  background: rgba(95, 224, 192, 0.11);
+  color: #d5fff2;
+}
+
+.app-stage .sync-notice svg {
+  color: var(--jade);
+}
+
+.app-stage .sync-steps {
+  display: grid;
+  gap: 7px;
+  margin-top: 11px;
+  padding: 12px 13px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.app-stage .sync-steps .eyebrow {
+  font-family: var(--sans);
+  font-size: 8.8px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(95, 224, 192, 0.95);
+}
+
+.app-stage .sync-steps ol {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding-left: 18px;
+  font-family: var(--sans);
+  font-size: 10.8px;
+  line-height: 1.5;
+  color: rgba(206, 218, 236, 0.92);
+  text-transform: none;
+}
+
+.app-stage .sync-steps li::marker {
+  font-weight: 700;
+  color: var(--gold-2);
+}
+
+.app-stage .sync-steps strong {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.app-stage .sync-details {
+  margin-top: 9px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(170deg, rgba(18, 30, 54, 0.86), rgba(7, 12, 24, 0.95));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+
+.app-stage .sync-details summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 12px;
+  min-height: 42px;
+  box-sizing: border-box;
+  cursor: pointer;
+  list-style: none;
+  font-family: var(--sans);
+  font-size: 11.8px;
+  font-weight: 600;
+  color: #eef4ff;
+  text-transform: none;
+}
+
+.app-stage .sync-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.app-stage .sync-details summary span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.app-stage .sync-details summary svg {
+  flex: 0 0 auto;
+  color: var(--gold-2);
+}
+
+.app-stage .sync-details-chevron {
+  transition: transform 0.18s ease;
+}
+
+.app-stage .sync-details[open] .sync-details-chevron {
+  transform: rotate(90deg);
+}
+
+.app-stage .sync-details-body {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.app-stage .sync-details-body textarea {
+  width: 100%;
+  min-height: 62px;
+  box-sizing: border-box;
+  resize: vertical;
+  padding: 8px 10px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(4, 9, 18, 0.72);
+  color: #eaf2ff;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 10px;
+  line-height: 1.4;
+  word-break: break-all;
+}
+
+.app-stage .sync-details-body textarea:focus {
+  outline: none;
+  border-color: rgba(242, 200, 121, 0.7);
+  box-shadow: 0 0 0 3px rgba(242, 200, 121, 0.14);
+}
+
+.app-stage .sync-backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-stage .sync-backup-msg {
+  font-family: var(--sans);
+  font-size: 10.2px;
+  line-height: 1.4;
+  color: #b9ffe9;
+}
+
+.app-stage .sync-backup-msg.bad {
+  color: #ffc4b8;
+}
+
+.app-stage .sync-installed {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 600;
+  color: #b9ffe9;
+}
+
+.app-stage .sync-install-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 16px;
+  font-family: var(--sans);
+  font-size: 10.6px;
+  line-height: 1.5;
+  color: rgba(206, 218, 236, 0.92);
+}
+
+.app-stage .sync-install-list strong {
+  color: var(--text);
+}
+
+/* ------------------------------------------------- settings rows / toggles */
+
+.app-stage .settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.app-stage .settings-row .btn.btn-small {
+  flex: 0 0 auto;
+  align-self: center;
+  gap: 5px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  font-size: 11px;
+}
+
+.app-stage .settings-toggles {
+  display: grid;
+  gap: 7px;
+}
+
+.app-stage .settings-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 8px 9px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.03);
+  cursor: pointer;
+  font-family: var(--sans);
+  text-transform: none;
+}
+
+.app-stage .settings-check input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  accent-color: var(--gold);
+}
+
+.app-stage .settings-check span {
+  display: grid;
+  gap: 2px;
+}
+
+.app-stage .settings-check strong {
+  font-size: 11.4px;
+  font-weight: 600;
+  color: #eef4ff;
+}
+
+.app-stage .settings-check em {
+  font-style: normal;
+  font-size: 10.2px;
+  line-height: 1.42;
+  color: rgba(184, 200, 222, 0.88);
+}
+
+/* ------------------------------------------------------------ warden's log */
+
+.app-stage .collection-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-bottom: 11px;
+  padding: 9px 11px;
+  border-radius: 13px;
+  border: 1px solid rgba(242, 200, 121, 0.4);
+  background: linear-gradient(180deg, rgba(242, 200, 121, 0.16), rgba(242, 200, 121, 0.04));
+  font-family: var(--sans);
+  font-size: 11px;
+  line-height: 1.46;
+  color: #fff1d2;
+  text-transform: none;
+}
+
+.app-stage .collection-notice svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--gold-2);
+}
+
+.app-stage .log-section {
+  margin-top: 24px;
+}
+
+.app-stage .log-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 9px;
+}
+
+.app-stage .log-card {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 10px;
+  border-radius: 15px;
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  background: linear-gradient(170deg, rgba(18, 30, 54, 0.88), rgba(7, 12, 24, 0.96));
+  box-shadow: 0 12px 28px -20px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.app-stage .log-card.unlocked {
+  border-color: rgba(242, 200, 121, 0.42);
+  background:
+    radial-gradient(90% 70% at 0% 0%, rgba(242, 200, 121, 0.16), rgba(242, 200, 121, 0) 62%),
+    linear-gradient(170deg, rgba(22, 34, 54, 0.92), rgba(8, 13, 24, 0.97));
+}
+
+.app-stage .log-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.app-stage .log-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.055);
+  color: rgba(200, 214, 234, 0.8);
+}
+
+.app-stage .log-card.unlocked .log-icon {
+  color: var(--gold-2);
+  border-color: rgba(242, 200, 121, 0.36);
+  background: radial-gradient(circle at 30% 20%, rgba(242, 200, 121, 0.3), rgba(242, 200, 121, 0.06) 70%);
+}
+
+.app-stage .log-earned {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--sans);
+  font-size: 9.4px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--jade);
+}
+
+.app-stage .log-reward {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--cyan);
+}
+
+.app-stage .log-card h3 {
+  margin: 1px 0 0;
+  font-family: var(--serif);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+
+.app-stage .log-card p {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 10.4px;
+  line-height: 1.42;
+  color: rgba(188, 204, 226, 0.92);
+  text-transform: none;
+}
+
+.app-stage .log-progress {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+}
+
+.app-stage .log-progress > span {
+  flex: 1;
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+
+.app-stage .log-progress i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, rgba(242, 200, 121, 0.65), var(--gold-2));
+}
+
+.app-stage .log-card.unlocked .log-progress i {
+  background: linear-gradient(90deg, rgba(95, 224, 192, 0.7), #b9ffe9);
+}
+
+.app-stage .log-progress em {
+  font-family: var(--sans);
+  font-style: normal;
+  font-size: 9.4px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: rgba(200, 214, 234, 0.88);
+  white-space: nowrap;
+}
+
+@container (min-width: 400px) {
+  .app-stage .log-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ------------------------------------------------------- result highlights */
+
+.app-stage .results-overlay {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 4.5cqw;
+}
+
+/* Auto margins centre the panel when it fits and keep its top reachable when it does not. */
+.app-stage .results-overlay .result-panel {
+  flex: 0 0 auto;
+  margin-top: auto;
+  margin-bottom: auto;
+  max-height: none;
+  overflow: visible;
+}
+
+.app-stage .result-highlights {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px 7px;
+  margin-top: 10px;
+}
+
+.app-stage .result-highlights span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.055);
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 600;
+  color: rgba(230, 238, 250, 0.94);
+  white-space: nowrap;
+  text-transform: none;
+}
+
+.app-stage .result-highlights svg {
+  color: var(--gold-2);
+}
+
+.app-stage .result-unlocks {
+  display: grid;
+  gap: 4px;
+  margin-top: 10px;
+  padding: 9px 10px;
+  border-radius: 13px;
+  border: 1px solid rgba(242, 200, 121, 0.4);
+  background: linear-gradient(180deg, rgba(242, 200, 121, 0.14), rgba(242, 200, 121, 0.035));
+  text-align: left;
+}
+
+.app-stage .result-unlocks .eyebrow {
+  font-family: var(--sans);
+  font-size: 8.6px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(242, 200, 121, 0.95);
+}
+
+.app-stage .result-unlock {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--sans);
+  font-size: 11px;
+  color: #fff2d6;
+  text-transform: none;
+}
+
+.app-stage .result-unlock svg {
+  flex: 0 0 auto;
+  color: var(--gold-2);
+}
+
+.app-stage .result-unlock strong {
+  flex: 1;
+  font-weight: 600;
+}
+
+.app-stage .result-unlock em {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--cyan);
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------ short/tiny screens */
+
+@media (max-height: 780px) {
+  .app-stage .menu-screen {
+    padding-top: 40px;
+    padding-bottom: 32px;
+  }
+
+  .app-stage .menu-battlefield {
+    display: none;
+  }
+
+  .app-stage .menu-buttons {
+    gap: 5px;
+  }
+
+  .app-stage .btn-menu {
+    min-height: 42px;
+  }
+}
+
+@media (max-height: 650px) {
+  .app-stage .menu-screen {
+    padding-top: 28px;
+    padding-bottom: 22px;
+  }
+
+  .app-stage .btn-menu {
+    min-height: 38px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    font-size: 13px;
+  }
+
+  .app-stage .btn-menu-resume {
+    min-height: 45px;
+  }
+
+  .app-stage .btn-menu-newrun {
+    min-height: 33px;
+  }
+
+  .app-stage .menu-footer {
+    display: none;
+  }
+
+  .app-stage .game-tagline {
+    margin-bottom: 2.6cqw;
+  }
+}
+
+.app-stage .sync-switch {
+  display: grid;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+@container (max-width: 380px) {
+  .app-stage .screen-head {
+    gap: 6px;
+  }
+
+  .app-stage .screen-head-title h1 {
+    font-size: 17.5px;
+    letter-spacing: 0.035em;
+  }
+
+  .app-stage .btn.btn-back {
+    padding: 5px 8px 5px 6px;
+    font-size: 11px;
+  }
+
+  .app-stage .shard-balance.compact {
+    padding: 4px 7px;
+  }
+}
+
+@container (max-width: 345px) {
+  .app-stage .game-tagline {
+    font-size: 8.6px;
+    letter-spacing: 0.13em;
+    margin-bottom: 2.4cqw;
+  }
+
+  .app-stage .btn-primary.btn-menu .menu-resume-copy em {
+    font-size: 9.4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-stage .sync-badge.syncing svg,
+  .app-stage .sync-details-chevron {
+    animation: none;
+    transition: none;
+  }
+}

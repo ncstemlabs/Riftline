@@ -35,7 +35,14 @@ export type IconName =
   | 'moon'
   | 'flame'
   | 'eye'
-  | 'chevronRight';
+  | 'chevronRight'
+  | 'cloud'
+  | 'copy'
+  | 'refresh'
+  | 'link'
+  | 'shield'
+  | 'key'
+  | 'download';
 
 const PATHS: Record<IconName, ReactNode> = {
   heart: <path d="M12 20s-7.5-4.6-7.5-10A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 7.5 3c0 5.4-7.5 10-7.5 10z" />,
@@ -182,6 +189,45 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   chevronRight: <path d="M9 5l7 7-7 7" />,
+  cloud: (
+    <>
+      <path d="M7 18.5a4.2 4.2 0 0 1-.5-8.4A6 6 0 0 1 18 9.2a4.7 4.7 0 0 1 .6 9.3z" />
+      <path d="M12 12v5M9.5 14.5L12 12l2.5 2.5" />
+    </>
+  ),
+  copy: (
+    <>
+      <rect x="8.5" y="8.5" width="11" height="11" rx="2" />
+      <path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5" />
+    </>
+  ),
+  refresh: (
+    <>
+      <path d="M20 11a8 8 0 0 0-14.5-4.4L4 8.5" />
+      <path d="M4 4v4.5h4.5" />
+      <path d="M4 13a8 8 0 0 0 14.5 4.4L20 15.5" />
+      <path d="M20 20v-4.5h-4.5" />
+    </>
+  ),
+  link: (
+    <>
+      <path d="M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1.2 1.2" />
+      <path d="M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1.2-1.2" />
+    </>
+  ),
+  shield: <path d="M12 3l7.5 3v5.4c0 4.3-3 8-7.5 9.6-4.5-1.6-7.5-5.3-7.5-9.6V6z" />,
+  key: (
+    <>
+      <circle cx="8" cy="15.5" r="4" />
+      <path d="M11 12.5L20 3.5M16.5 7l2.5 2.5M14 9.5l2 2" />
+    </>
+  ),
+  download: (
+    <>
+      <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5" />
+      <path d="M5 19.5h14" />
+    </>
+  ),
 };
 
 export function Icon({

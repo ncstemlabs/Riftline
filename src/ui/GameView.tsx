@@ -11,7 +11,8 @@ import {
   type TowerId,
 } from '../game/config';
 import { Game, type GameSnapshot, type MatchResult, type SelectedTowerView } from '../game/sim';
-import { matchOptions, type SaveData } from '../game/save';
+import { matchOptions, type AchievementDef, type SaveData, type StoredRun } from '../game/save';
+import { clearRun, persistRun, restoreRun } from '../game/run';
 import { Renderer } from '../game/render/renderer';
 import { AudioEngine } from '../game/audio';
 import { EnemyIcon, TowerIcon } from './CanvasArt';
@@ -23,6 +24,10 @@ interface GameViewProps {
   map: MapDef;
   save: SaveData;
   audio: AudioEngine;
+  /** A locally saved battle to restore instead of starting fresh. */
+  resume: StoredRun | null;
+  lastUnlocked: AchievementDef[];
+  nextMapName: string | null;
   onExit: () => void;
   onRetry: () => void;
   onContinue: (nextMapId?: string) => void;
@@ -30,9 +35,24 @@ interface GameViewProps {
   onSettingsChange: (settings: SaveData['settings']) => void;
 }
 
-export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResult, onSettingsChange }: GameViewProps) {
+export function GameView({
+  map,
+  save,
+  audio,
+  resume,
+  lastUnlocked,
+  nextMapName,
+  onExit,
+  onRetry,
+  onContinue,
+  onResult,
+  onSettingsChange,
+}: GameViewProps) {
   const gameRef = useRef<Game | null>(null);
-  if (gameRef.current === null) gameRef.current = new Game(map, matchOptions(save));
+  if (gameRef.current === null) {
+    const options = matchOptions(save);
+    gameRef.current = (resume ? restoreRun(map, options, resume) : null) ?? new Game(map, options);
+  }
   const game = gameRef.current;
 
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -42,6 +62,7 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
   const onResultRef = useRef(onResult);
   onResultRef.current = onResult;
   const [snap, setSnap] = useState<GameSnapshot>(() => game.snapshot());
+  const hapticRef = useRef({ core: game.coreHp, boss: game.enemies.some((e) => e.type === 'boss' && !e.dead), ended: false });
   const [fullscreen, setFullscreen] = useState(false);
   const [sheet, setSheet] = useState<'help' | 'intel' | null>(null);
   const [fsNote, setFsNote] = useState<string | null>(null);
@@ -71,6 +92,8 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
     let raf = 0;
     let last = performance.now();
     let lastSnap = 0;
+    let runClock = 0;
+    let runCleared = false;
     const loop = (time: number) => {
       const dt = Math.min(0.05, Math.max(0, (time - last) / 1000));
       last = time;
@@ -78,11 +101,23 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
       renderer.frame(dt);
       const sounds = game.drainAudio();
       for (const sound of sounds) audio.play(sound);
-      if ((game.phase === 'won' || game.phase === 'lost') && !resultSent.current) {
-        resultSent.current = true;
-        if (game.result) onResultRef.current(game.result);
-        audio.setIntensity(0);
-        setSnap(game.snapshot());
+      if (game.phase === 'won' || game.phase === 'lost') {
+        if (!runCleared) {
+          runCleared = true;
+          clearRun();
+        }
+        if (!resultSent.current) {
+          resultSent.current = true;
+          if (game.result) onResultRef.current(game.result);
+          audio.setIntensity(0);
+          setSnap(game.snapshot());
+        }
+      } else {
+        runClock += dt;
+        if (runClock >= 1.2) {
+          runClock = 0;
+          persistRun(map, game);
+        }
       }
       if (time - lastSnap > 110) {
         lastSnap = time;
@@ -96,7 +131,44 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
       ro.disconnect();
       rendererRef.current = null;
     };
-  }, [game, audio]);
+  }, [game, audio, map]);
+
+  // Keep the active battle safe when the tab is hidden or closed, and register
+  // it right away so leaving through the menu always has something to resume.
+  useEffect(() => {
+    const flush = () => {
+      if (game.phase !== 'won' && game.phase !== 'lost') persistRun(map, game);
+    };
+    if (game.phase !== 'won' && game.phase !== 'lost') persistRun(map, game);
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [game, map]);
+
+  useEffect(() => {
+    game.shakeScale = save.settings.screenShake ? 1 : 0;
+  }, [game, save.settings.screenShake]);
+
+  // Optional haptics: core leaks, the boss arriving, and the final result.
+  useEffect(() => {
+    const h = hapticRef.current;
+    const boss = !!snap.boss;
+    const ended = snap.phase === 'won' || snap.phase === 'lost';
+    if (save.settings.haptics && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      if (snap.coreHp < h.core) navigator.vibrate(35);
+      else if (boss && !h.boss) navigator.vibrate([20, 30, 45]);
+      else if (ended && !h.ended) navigator.vibrate(snap.phase === 'won' ? [30, 40, 60] : 130);
+    }
+    h.core = snap.coreHp;
+    h.boss = boss;
+    h.ended = ended;
+  }, [snap, save.settings.haptics]);
 
   useEffect(() => {
     return () => {
@@ -225,6 +297,12 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
     game.startWave(true);
     refresh();
   }, [game, refresh]);
+
+  // Leaving mid-battle saves the fight so the menu can offer Resume battle.
+  const leaveBattle = useCallback(() => {
+    if (game.phase !== 'won' && game.phase !== 'lost') persistRun(map, game);
+    onExit();
+  }, [game, map, onExit]);
 
   const cancelModes = useCallback(() => {
     if (game.pulse.armed) game.cancelPulse();
@@ -660,7 +738,7 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
           onSettingsChange={onSettingsChange}
           onResume={togglePause}
           onRestart={onRetry}
-          onMenu={onExit}
+          onMenu={leaveBattle}
           onHelp={() => openSheet('help')}
           onFullscreen={toggleFullscreen}
         />
@@ -669,6 +747,8 @@ export function GameView({ map, save, audio, onExit, onRetry, onContinue, onResu
       {endPhase && snap.result && (
         <ResultsOverlay
           result={snap.result}
+          unlocked={lastUnlocked}
+          nextMapName={nextMapName}
           onContinue={() => onContinue()}
           onRetry={onRetry}
           onMenu={onExit}

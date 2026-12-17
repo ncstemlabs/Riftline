@@ -46,6 +46,10 @@ const STEPS: { title: string; body: string }[] = [
     title: 'Spend Rift Shards',
     body: 'Each run pays Rift Shards. Spend them in Tower collection on permanent attunements: more starting credits, better salvage, even richer boons, and 3× speed.',
   },
+  {
+    title: 'Keep your progress',
+    body: 'Battles save on this device as you play, so you can close the app and choose Resume battle later. To share progress between Chrome and a home-screen app, open Save & sync and link both with one Rift Key.',
+  },
 ];
 
 const TIPS: string[] = [
@@ -58,6 +62,9 @@ const TIPS: string[] = [
   'Empty stone pads show a soft gold ring. Select a tower, then tap a pad to build. Hold still over a pad with a mouse for a range preview.',
   'Rift Fury pays every six kills in one streak. Build a Frostwell or a Bombard in a tight bend to keep the streak alive.',
   'The Rift Guardian shields, summons adds and speeds up at two thirds and one third health. Keep the pulse for its final phase.',
+  'Progress in Chrome and in the home-screen app is separate until you link them. Open Save & sync, create a Rift Key in the browser with your progress, then enter that key in the other app.',
+  'Battles save automatically. If you close the app mid-fight, the main menu offers Resume battle. Winning or losing clears the saved battle.',
+  'Check the Warden’s log in Tower collection. Each trophy pays Rift Shards once, so old saves collect any rewards they already earned.',
 ];
 
 export function HowToPlayContent({ compact = false }: { compact?: boolean }) {
